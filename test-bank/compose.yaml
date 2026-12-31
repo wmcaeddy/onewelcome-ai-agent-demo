@@ -7,6 +7,8 @@ services:
     user: "65534:65534"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    logging: {options: {max-size: 10m, max-file: "3"}}
     environment: {STATE_FILE: /data/state.json, PYTHONDONTWRITEBYTECODE: "1", AGENT_KEY: "${AGENT_KEY:?}",
                   OIDC_ISSUER: "${ISSUER:-}", OIDC_CLIENT: "${BANK_CLIENT:-}", PUBLIC_URL: "${BANK_URL:-}", LINKS: "${LINKS:-}"}
     command: ["python", "/app/app.py"]

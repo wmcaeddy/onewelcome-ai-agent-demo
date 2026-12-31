@@ -239,6 +239,22 @@ All services listen on `127.0.0.1` only. The bank refuses its agent door (`/agen
 
 > With `BANK_CLIENT` set, linked customers and Maya must sign in with OneWelcome. The other test people can still be chosen from the list by anyone with the link. Without `BANK_CLIENT`, the bank has no real sign-in at all. Keep it for fake data only.
 
+### 4.4 Container security
+
+The gateway, the MCP server and the test bank run with these settings in their `compose.yaml` files:
+
+| Setting | What it does |
+|---|---|
+| `read_only: true` | The container cannot change its own files |
+| `cap_drop: [ALL]` | It has no special system rights |
+| `no-new-privileges:true` | A program inside cannot gain more rights |
+| `pids_limit`, `mem_limit` | One container cannot use up the server |
+| `logging` limits | Log files cannot fill the disk |
+
+Open WebUI needs to write its own data, so it has only `no-new-privileges` and a memory limit.
+
+This protects the containers, not the server. On the server, also allow SSH with keys only and use a firewall. Ports that Docker publishes can bypass `ufw` rules, so keep them on `127.0.0.1`.
+
 ---
 
 ## 5. Gateway rules

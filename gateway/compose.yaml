@@ -3,6 +3,12 @@ services:
     build: .
     restart: unless-stopped
     mem_limit: 256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    logging: {options: {max-size: 10m, max-file: "3"}}
+    tmpfs: [/tmp]
     environment:
       ISSUER: ${ISSUER}
       JWKS_URI: ${JWKS}
@@ -14,6 +20,11 @@ services:
     image: cr.agentgateway.dev/agentgateway:v1.8.1
     restart: unless-stopped
     mem_limit: 256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    logging: {options: {max-size: 10m, max-file: "3"}}
     depends_on: [bank]
     environment: {SESSION_KEY: "${SESSION_KEY}"}
     command: ["-f", "/config.yaml"]
