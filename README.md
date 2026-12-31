@@ -262,7 +262,7 @@ mcpAuthorization:
 
 - If no rule matches, the call is denied.
 - The agent does not see tools that it may not use. With only `bank:read`, it never sees `transfer_funds`.
-- The bank tool checks the same scope again ([`gateway/bank.py`](gateway/bank.py)). So a call that goes around the gateway is still refused. The amount is checked only in the gateway.
+- The bank tool checks the same scope again ([`gateway/bank.py`](gateway/bank.py)). So a call that goes around the gateway still needs the right scope. The amount is checked only in the gateway.
 
 ### 5.2 Amount rule: deny if it matches
 
