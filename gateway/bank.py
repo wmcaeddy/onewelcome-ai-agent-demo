@@ -14,10 +14,12 @@ auth = JWTVerifier(
 mcp = FastMCP("demo-bank", auth=auth)
 
 
-def bank(name: str, **body) -> dict:
+def bank(scope: str, name: str, **body) -> dict:
     """Ask Harbour Bank for the signed-in user. It checks the owner's rules again on its side."""
     token = get_access_token()          # already checked: signature, issuer, audience, expiry
-    user = token and token.claims.get("sub")
+    if not token or scope not in token.scopes:      # the gateway checks this too; this is the second lock
+        raise ToolError(f"The token does not have the scope {scope}")
+    user = token.claims.get("sub")
     if not user:
         raise ToolError("The token does not name a user")
     try:
@@ -34,26 +36,26 @@ def bank(name: str, **body) -> dict:
 @mcp.tool
 def get_balance() -> dict:
     """Get the Harbour Bank test account balance."""
-    return bank("balance")
+    return bank("bank:read", "balance")
 
 
 @mcp.tool
 def list_transactions() -> dict:
     """List recent payments of the Harbour Bank test account."""
-    return bank("payments")
+    return bank("bank:read", "payments")
 
 
 @mcp.tool
 def transfer_funds(amount: float, payee: str) -> dict:
     """Ask to pay someone (test money). No money moves until the account owner approves it
     in the bank. Returns a request_id. Use payment_status to see the owner's decision."""
-    return bank("pay", amount=amount, payee=payee)
+    return bank("bank:pay", "pay", amount=amount, payee=payee)
 
 
 @mcp.tool
 def payment_status(request_id: str) -> dict:
     """See if the owner approved a payment request: waiting, paid, refused or cancelled."""
-    return bank("status", id=request_id)
+    return bank("bank:read", "status", id=request_id)
 
 
 @mcp.tool

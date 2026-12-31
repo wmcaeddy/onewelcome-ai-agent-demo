@@ -104,7 +104,7 @@ sequenceDiagram
 |---|---|---|
 | OneWelcome | Who is the user? Did they consent? Is this client allowed to ask? | Unknown redirect URL, resource or scope |
 | Gateway | Valid token for **this** gateway? Scope fits the tool? Amount from 0 to 500? | A transfer of 5,000. A token for another app |
-| Bank tool | Token checked a second time | A direct call without a token |
+| Bank tool | Token **and scope** checked a second time | A direct call without a token, or a payment with only `bank:read` |
 | Bank | Is the agent's user linked to a customer? Does the owner still allow the agent? Did **the same person** approve this payment? | The agent is signed in as another user. The owner clicked **Stop access** |
 
 ---
@@ -200,7 +200,7 @@ Access Admin → **Configuration → Identity providers**. We used a separate pr
 │   ├── bank.py           # MCP tools
 │   ├── compose.yaml, Dockerfile
 │   ├── up.sh             # start:  ./up.sh agentgw.<your-domain>
-│   └── test.sh, test/    # 20 checks with a throwaway key
+│   └── test.sh, test/    # 27 checks with a throwaway key
 ├── open-webui/           # optional second agent
 │   ├── compose.yaml
 │   └── first-admin.sh    # run once, makes the admin account
@@ -262,6 +262,7 @@ mcpAuthorization:
 
 - If no rule matches, the call is denied.
 - The agent does not see tools that it may not use. With only `bank:read`, it never sees `transfer_funds`.
+- The bank tool checks the same scope again ([`gateway/bank.py`](gateway/bank.py)). So a call that goes around the gateway is still refused. The amount is checked only in the gateway.
 
 ### 5.2 Amount rule: deny if it matches
 
@@ -365,6 +366,7 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | `close_account` | Denied |
 | No token, expired token, wrong audience, wrong issuer, wrong signing key | 401 |
 | Bank tool called directly without a token | 401 |
+| Bank tool called directly with the wrong scope | Denied: "The token does not have the scope …" |
 | Agent signed in as a user who is not linked | Balance and payment denied |
 | Another person tries to approve the agent's payment | Denied |
 
@@ -372,7 +374,8 @@ gateway/test.sh               # gateway rules, in a separate test stack
 
 | Test | Status |
 |---|---|
-| 136 bank checks and 20 gateway checks on the server | Passed |
+| 136 bank checks and 27 gateway checks on the server | Passed |
+| Second scope check in the bank tool | Passed with throwaway keys. Not repeated yet with a real OneWelcome sign-in |
 | Sign-in from Claude through OneWelcome | Passed |
 | Claude reads balance and payments | Passed, with the first version of the demo (sample data inside the bank tool) |
 | Claude: transfer of 5,000 | Denied by the gateway, same first version |

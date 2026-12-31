@@ -71,6 +71,15 @@ async def main():
     await check("wrong issuer", False, tok(iss="http://evil"), why="401")
     await check("wrong signing key", False, tok(k=bad_key), why="401")
     await check("service direct, no token", False, None, url="http://bank:8000/mcp", why="401")
+    # Around the gateway: the MCP server must check the scope by itself.
+    mcp = "http://bank:8000/mcp"
+    await check("direct: read with bank:read", True, tok("bank:read"), url=mcp)
+    await check("direct: pay without bank:pay", False, tok("bank:read"), pay, {"amount": 10, "payee": "Ann"}, url=mcp, why="scope bank:pay")
+    await check("direct: pay with bank:pay", True, tok("bank:pay"), pay, {"amount": 10, "payee": "Ann"}, url=mcp, why="waiting")
+    await check("direct: read without bank:read", False, tok("bank:pay"), url=mcp, why="scope bank:read")
+    await check("direct: list without bank:read", False, tok("bank:pay"), "list_transactions", url=mcp, why="scope bank:read")
+    await check("direct: status without bank:read", False, tok("bank:pay"), "payment_status", {"request_id": "x"}, url=mcp, why="scope bank:read")
+    await check("direct: similar scope name", False, tok("bank:payments"), pay, {"amount": 10, "payee": "Ann"}, url=mcp, why="scope bank:pay")
     async with Client(GW, auth=tok("bank:read")) as c:
         print("tools seen with bank:read:", [t.name for t in await c.list_tools()])
     print("FAILS:", fails)
