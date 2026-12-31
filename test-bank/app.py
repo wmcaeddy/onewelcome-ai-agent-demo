@@ -1,7 +1,8 @@
 """Harbour Bank: a small test bank. Fake people, fake money, no real data.
 Every rule is checked here on the server, never only in the browser.
 All rules live in evaluate(). The rest of the code only asks it and obeys."""
-import copy, hmac, json, os, secrets, threading, time
+import base64, copy, hashlib, hmac, html, json, os, secrets, threading, time
+import urllib.parse, urllib.request
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -10,6 +11,14 @@ STATE = os.environ.get("STATE_FILE", "/data/state.json")
 COOLDOWN = int(os.environ.get("COOLDOWN", "120"))
 ACCOUNT = "HB-20417"
 AGENT_KEY = os.environ.get("AGENT_KEY", "")   # shared with the gateway tool only
+# Sign-in with OneWelcome (OpenID Connect, public client with PKCE). Empty: only test people.
+ISSUER = os.environ.get("OIDC_ISSUER", "")
+CLIENT = os.environ.get("OIDC_CLIENT", "")
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+if CLIENT and not (ISSUER and PUBLIC_URL):
+    raise SystemExit("OIDC_CLIENT also needs OIDC_ISSUER and PUBLIC_URL")
+# Which OneWelcome user is which bank customer: "user-id=maya,other-id=daniel"
+LINKS = {a.strip(): b.strip() for a, _, b in (x.rpartition("=") for x in os.environ.get("LINKS", "").split(",")) if a.strip()}
 CODE = "000000"     # demo step-up code, shown on the page on purpose
 
 USERS = {
@@ -21,6 +30,10 @@ USERS = {
     "tomas": {"name": "Tomas Berg", "role": "advisor", "accounts": []},
     "grace": {"name": "Grace Holt", "role": "policy manager", "accounts": []},
 }
+if not set(LINKS.values()) <= set(USERS):
+    raise SystemExit("LINKS names an unknown bank customer")
+# These people cannot be chosen from the list. They must sign in with OneWelcome.
+REAL = {"maya", *LINKS.values()} if CLIENT else set()
 SCOPES = {"balance", "statements"}
 PAGES = {"owner": ["Overview", "Transfers", "Advisor access", "Security and apps"],
          "co-owner": ["Overview", "Transfers", "Security and apps"],
@@ -40,6 +53,7 @@ START = {
 }
 lock = threading.RLock()
 sessions = {}
+flows = {}          # sign-ins that have started but not finished
 stream = []         # last calls of the budget app
 
 
@@ -86,6 +100,11 @@ def evaluate(q):
     A real policy server could replace this function."""
     sub, act_, res, ctx, rules = q["subject"], q["action"], q["resource"], q["context"], db["policy"]
     role = sub["role"]
+    if role == "agent":        # the agent only has the rights of the person who signed in to it
+        if not sub["on_behalf_of"]:
+            return "DENY", "Same person", "This OneWelcome user is not linked to a bank customer"
+        if USERS[sub["on_behalf_of"]]["role"] != "owner" or res["account"] not in USERS[sub["on_behalf_of"]]["accounts"]:
+            return "DENY", "Same person", "The agent's user is not the main owner of this account"
     if role in ("app", "agent"):
         if not sub["consent"]:
             return "DENY", "Consent", "The owner stopped this access"
@@ -121,6 +140,8 @@ def evaluate(q):
         return "NEEDS_STEP_UP", "New device", "New device: extra check needed"
     if act_ in ("delegate", "consent", "approve-agent", "reset") and role != "owner":
         return "DENY", "Main owner only", "Only the main owner can do this"
+    if act_ == "approve-agent" and res["requested_for"] != sub["id"]:
+        return "DENY", "Same person", "Only the person who uses the agent can approve this"
     if act_ == "cosign" and res["started_by"] == sub["id"]:
         return "DENY", "Two people", "The other owner must approve this"
     if act_ == "transfer":
@@ -141,9 +162,10 @@ def question(s, action, **resource):
             "context": {"device": "new" if s["risky"] else "known"}}
 
 
-def service(kind, action, **resource):
+def service(kind, action, user=None, **resource):
     """The same question for a program instead of a person."""
-    return {"subject": {"id": "budgetbee" if kind == "app" else "ai-agent", "role": kind, "consent": db[kind],
+    return {"subject": {**({"on_behalf_of": user} if kind == "agent" else {}),
+                        "id": "budgetbee" if kind == "app" else "ai-agent", "role": kind, "consent": db[kind],
                         "scopes": ["statements"] if kind == "app" else ["balance", "statements"]},
             "action": action, "resource": {"account": ACCOUNT, **resource}, "context": {}}
 
@@ -229,7 +251,7 @@ def take(pid, kind):
     raise Deny("This request is no longer waiting", 404)
 
 
-def ask(payee, amount):
+def ask(payee, amount, uid):
     """The agent asks to pay. No money moves until the owner approves."""
     if amount > db["balance"]:
         raise Deny("Not enough money", 400)
@@ -237,28 +259,30 @@ def ask(payee, amount):
         raise Deny("Too many agent requests are waiting", 429)
     pid = secrets.token_hex(6)
     db["pending"].append({"id": pid, "kind": "agent", "payee": payee, "amount": amount,
-                          "by": "AI agent", "why": "Agent payments need your consent"})
-    db["asks"] = dict(list(db["asks"].items())[-49:] + [(pid, "waiting")])
+                          "by": "AI agent", "for_id": uid, "why": "Agent payments need your consent"})
+    db["asks"] = dict(list(db["asks"].items())[-49:] + [(pid, {"state": "waiting", "for": uid})])
     return pid
 
 
 def agent_call(name, b):
-    """What the real AI agent can do, through the gateway. It can never approve."""
+    """What the real AI agent can do, through the gateway. It can never approve.
+    "user" is the OneWelcome user ID from the token that the gateway tool has checked."""
+    uid = LINKS.get(b.get("user")) if isinstance(b.get("user"), str) else None
     if name == "status":
         state = db["asks"].get(b.get("id") if isinstance(b.get("id"), str) else "")
-        if not state:
+        if not uid or not state or state["for"] != uid:
             raise Deny("Unknown request", 404)
-        return {"request_id": b["id"], "status": state}
+        return {"request_id": b["id"], "status": state["state"]}
     if name == "balance":
-        ask_policy("AI agent", service("agent", "balance"))
+        ask_policy("AI agent", service("agent", "balance", uid))
         return {"account": ACCOUNT, "balance": db["balance"], "currency": "EUR"}
     if name == "payments":
-        ask_policy("AI agent", service("agent", "statements"))
+        ask_policy("AI agent", service("agent", "statements", uid))
         return {"payments": [{k: x[k] for k in ("text", "amount", "how")} for x in db["history"][:20]]}
     if name == "pay":
         payee, amount = label(b.get("payee")), money(b.get("amount"))
-        ask_policy("AI agent", service("agent", "pay", payee=payee, amount=amount))
-        pid = ask(payee, amount)
+        ask_policy("AI agent", service("agent", "pay", uid, payee=payee, amount=amount))
+        pid = ask(payee, amount, uid)
         return {"request_id": pid, "status": "waiting",
                 "message": "No money has moved. The owner must approve this in the bank."}
     raise Deny("Not found", 404)
@@ -304,12 +328,13 @@ def act(s, name, b):
                 decide(s, "transfer", amount=p["amount"], payee=p["payee"], known_payee=p["known"],
                        signed_by=[p["by_id"], s["uid"]])
         else:
-            decide(s, name, payee=p["payee"], amount=p["amount"], started_by="ai-agent")
+            decide(s, name, payee=p["payee"], amount=p["amount"], started_by="ai-agent",
+                   requested_for=p["for_id"])
         if yes:
             pay(p["payee"], p["amount"], f"Paid by {p['by']}, approved by {me}" if name == "cosign"
                 else f"Paid by {p['by']}, with consent from {me}")
         if name == "approve-agent":
-            db["asks"][p["id"]] = "paid" if yes else "refused"
+            db["asks"][p["id"]] = {"state": "paid" if yes else "refused", "for": p["for_id"]}
         db["pending"].remove(p)
         return ("Allowed", "Approved and paid") if yes else ("Refused", "Request refused")
     if name == "delegate":
@@ -338,7 +363,7 @@ def act(s, name, b):
         directory(me, f"{'BudgetBee' if name == 'app' else 'AI agent'} consent is {'on' if db[name] else 'off'}",
                   (s["uid"], "consents." + name), db[name] or None)
         if name == "agent" and not db["agent"]:
-            db["asks"].update({p["id"]: "cancelled" for p in db["pending"] if p["kind"] == "agent"})
+            db["asks"].update({p["id"]: {"state": "cancelled", "for": p["for_id"]} for p in db["pending"] if p["kind"] == "agent"})
             db["pending"] = [p for p in db["pending"] if p["kind"] != "agent"]
         return "Allowed", "Access is " + ("on" if db[name] else "off")
     if name == "device":
@@ -360,8 +385,8 @@ def act(s, name, b):
         return "Allowed", "BudgetBee read your payments"
     if name == "try-agent":     # plays the AI agent
         decide(s, "consent", client="ai-agent")
-        ask_policy("AI agent", service("agent", "pay", payee="City Power", amount=96.4))
-        ask("City Power", 96.4)
+        ask_policy("AI agent", service("agent", "pay", s["uid"], payee="City Power", amount=96.4))
+        ask("City Power", 96.4, s["uid"])
         return "Waiting", "AI agent asks to pay City Power. The owner must approve"
     if name == "policy":
         decide(s, "change-policy")
@@ -402,7 +427,8 @@ def view(s):
     ok, why = allowed(s, "statements")
     out["history"], out["historyWhy"] = (db["history"][:30] if ok else None), why
     g = db["grants"].get(uid)
-    out["claims"] = {"sub": uid, "name": u["name"], "email": uid + "@example.com", "acr": "mfa" if s["mfa"] else "pwd",
+    out["real"] = bool(s.get("sub"))
+    out["claims"] = {"sub": s.get("sub") or uid, "name": u["name"], "email": uid + "@example.com", "acr": "mfa" if s["mfa"] else "pwd",
                      "owned_accounts": u["accounts"],
                      "joint_owners": [i for i, x in USERS.items() if mine and i != uid and ACCOUNT in x["accounts"]],
                      "delegated_access": [{"account": ACCOUNT, "scopes": g["scopes"], "state": grant_state(uid)}] if g else []}
@@ -433,11 +459,40 @@ def budget(s):
             "stream": stream}
 
 
+def fetch(url, form=None):
+    req = urllib.request.Request(url, urllib.parse.urlencode(form).encode() if form else None,
+                                 {"Accept": "application/json", "User-Agent": "harbour-bank"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read(200_000))
+
+
+def endpoint(name):
+    return fetch(ISSUER + "/.well-known/openid-configuration")[name]
+
+
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def signed_in_user(code, flow):
+    """Swap the code for an ID token and return the user ID. The token comes straight from
+    OneWelcome over HTTPS, so TLS proves who sent it (OpenID Connect Core 3.1.3.7, item 6)."""
+    t = fetch(endpoint("token_endpoint"), {"grant_type": "authorization_code", "code": code, "client_id": CLIENT,
+                                          "redirect_uri": PUBLIC_URL + "/callback", "code_verifier": flow["verifier"]})
+    part = t["id_token"].split(".")[1]
+    c = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+    aud = c["aud"] if isinstance(c["aud"], list) else [c["aud"]]
+    if c["iss"] != ISSUER or aud != [CLIENT] or c["exp"] < time.time() \
+            or not hmac.compare_digest(str(c.get("nonce", "")), flow["nonce"]) or not isinstance(c["sub"], str) or not c["sub"]:
+        raise ValueError("ID token check failed")
+    return c["sub"]
+
+
 class H(BaseHTTPRequestHandler):
     server_version, sys_version = "bank", ""
     timeout = 20
 
-    def reply(self, status, body, kind="application/json", cookie=None):
+    def reply(self, status, body, kind="application/json", cookie=None, to=None):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         for k, v in {"Content-Type": kind, "Content-Length": str(len(data)), "Cache-Control": "no-store",
@@ -446,19 +501,77 @@ class H(BaseHTTPRequestHandler):
                      "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; "
                                                 "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"}.items():
             self.send_header(k, v)
-        if cookie is not None:
-            self.send_header("Set-Cookie", cookie)
+        for c in [cookie] if isinstance(cookie, str) else cookie or []:
+            self.send_header("Set-Cookie", c)
+        if to:
+            self.send_header("Location", to)
         self.end_headers()
         self.wfile.write(data)
 
-    def token(self):
+    def token(self, name="sid"):
         try:
-            c = SimpleCookie(self.headers.get("Cookie", "")).get("sid")
+            c = SimpleCookie(self.headers.get("Cookie", "")).get(name)
         except Exception:
             return None
         return c.value if c else None
 
+    def problem(self, status, text):
+        page = ("<!DOCTYPE html><meta charset=utf-8><title>Harbour Bank (test)</title>"
+                "<body style='font:16px system-ui;max-width:640px;margin:60px auto;padding:0 20px'><h1>Sign-in stopped</h1><p>"
+                + html.escape(text) + "</p><p><a href='/'>Back to the bank</a></p>")
+        self.reply(status, page.encode(), "text/html; charset=utf-8", cookie="flow=; Path=/; Max-Age=0")
+
+    def start_signin(self):
+        flow = {"state": secrets.token_urlsafe(24), "nonce": secrets.token_urlsafe(24),
+                "verifier": secrets.token_urlsafe(48), "until": time.time() + 600}
+        try:
+            url = endpoint("authorization_endpoint")
+        except (OSError, ValueError, KeyError):
+            return self.problem(502, "OneWelcome did not answer. Try again.")
+        fid = secrets.token_urlsafe(32)
+        with lock:
+            while len(flows) >= 200:
+                flows.pop(next(iter(flows)))
+            flows[fid] = flow
+        q = {"response_type": "code", "client_id": CLIENT, "redirect_uri": PUBLIC_URL + "/callback", "scope": "openid",
+             "state": flow["state"], "nonce": flow["nonce"], "code_challenge_method": "S256",
+             "code_challenge": b64(hashlib.sha256(flow["verifier"].encode()).digest())}
+        self.reply(302, b"", cookie=f"flow={fid}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
+                   to=url + "?" + urllib.parse.urlencode(q))
+
+    def finish_signin(self, q):
+        with lock:
+            flow = flows.pop(self.token("flow"), None)
+        if not flow or flow["until"] < time.time() or not hmac.compare_digest(q.get("state", "").encode(), flow["state"].encode()):
+            return self.problem(400, "This sign-in is too old or was not started here. Start again from the bank.")
+        if q.get("iss", ISSUER) != ISSUER or not q.get("code"):
+            return self.problem(400, "OneWelcome did not complete the sign-in: " + q.get("error", "no code")[:60])
+        try:
+            sub = signed_in_user(q["code"], flow)
+        except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+            print("sign-in failed:", type(e).__name__, getattr(e, "code", ""), flush=True)
+            return self.problem(502, "The bank could not check the sign-in with OneWelcome.")
+        uid = LINKS.get(sub)
+        with lock:
+            if not uid:
+                log("Unknown user", "sign-in", "DENY", "OneWelcome user is not linked to a bank customer", kind="check")
+                save()
+                return self.problem(403, "This OneWelcome user is not linked to a bank customer. User ID: " + sub[:200])
+            sessions.pop(self.token(), None)
+            while len(sessions) >= 200:
+                sessions.pop(next(iter(sessions)))
+            tok = secrets.token_urlsafe(32)
+            sessions[tok] = {"uid": uid, "risky": False, "mfa": False, "sub": sub}
+            log(USERS[uid]["name"], "sign-in", "ALLOW", "Signed in with OneWelcome", kind="check")
+            save()
+        self.reply(302, b"", to="/", cookie=[f"sid={tok}; Path=/; HttpOnly; Secure; SameSite=Strict", "flow=; Path=/; Max-Age=0"])
+
     def do_GET(self):
+        path, _, query = self.path.partition("?")
+        if CLIENT and path == "/login/onewelcome":
+            return self.start_signin()
+        if CLIENT and path == "/callback":
+            return self.finish_signin(dict(urllib.parse.parse_qsl(query)))
         if self.path == "/health":
             return self.reply(200, {"ok": True})
         page = {"/": "index.html", "/budget": "budget.html", "/guide": "guide.html"}.get(self.path)
@@ -481,7 +594,7 @@ class H(BaseHTTPRequestHandler):
                 s = sessions.get(self.token())
                 if s:
                     return self.reply(200, view(s))
-            return self.reply(200, {"user": None, "people": [{"id": i, "name": u["name"], "role": u["role"]} for i, u in USERS.items()]})
+            return self.reply(200, {"user": None, "people": [{"id": i, "name": u["name"], "role": u["role"], "real": i in REAL} for i, u in USERS.items()]})
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
@@ -505,6 +618,8 @@ class H(BaseHTTPRequestHandler):
                 uid = b.get("user")
                 if not isinstance(uid, str) or uid not in USERS:
                     return self.reply(400, {"error": "Choose a person"})
+                if uid in REAL:
+                    return self.reply(403, {"error": "Sign in with OneWelcome"})
                 sessions.pop(tok, None)
                 while len(sessions) >= 200:
                     sessions.pop(next(iter(sessions)))

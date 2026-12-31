@@ -1,5 +1,7 @@
 """Usage: python3 test.py   Starts the bank on a spare port and tests every rule."""
-import json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import base64, hashlib, http.client, json, os, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 PORT = "3987"
 URL = "http://127.0.0.1:" + PORT
@@ -34,7 +36,8 @@ def me(who):
 
 with tempfile.TemporaryDirectory() as d:
     p = subprocess.Popen([sys.executable, here + "/app.py"],
-                         env={**os.environ, "STATE_FILE": d + "/s.json", "PORT": PORT, "BIND": "127.0.0.1", "COOLDOWN": "2", "AGENT_KEY": "k1"})
+                         env={**os.environ, "STATE_FILE": d + "/s.json", "PORT": PORT, "BIND": "127.0.0.1", "COOLDOWN": "2", "AGENT_KEY": "k1",
+                              "LINKS": "u-maya=maya,u-daniel=daniel,u-iris=iris"})
     try:
         for _ in range(50):
             try:
@@ -95,12 +98,16 @@ with tempfile.TemporaryDirectory() as d:
         check("advisor cannot reset", do("omar", "reset")[0], 403)
         check("owner resets", do("maya", "reset")[0], 200)
         check("reset restores balance", me("maya")["balance"], 18200.0)
-        ag = lambda n, k="k1", h={}, **b: call("/agent/" + n, b, X_Agent_Key=k, **h)[:2]
+        ag = lambda n, k="k1", h={}, user="u-maya", **b: call("/agent/" + n, {**b, "user": user}, X_Agent_Key=k, **h)[:2]
         check("agent door needs the key", [ag("balance", k)[0] for k in ("", "k2")], [404, 404])
         check("agent door is closed to the public address", ag("balance", h={"Cf_Ray": "x"})[0], 404)
         check("agent reads balance", ag("balance")[1]["balance"], 18200.0)
         s1, a1 = ag("pay", payee="Ann", amount=50)
         check("agent request waits", (s1, a1["status"], me("maya")["balance"]), (200, "waiting", 18200.0))
+        for u in ("u-other", "", None, ["u-maya"], "maya", "u-daniel", "u-iris"):
+            check(f"agent of user {u!r} gets nothing", [ag(n, user=u, payee="A", amount=1)[0] for n in ("balance", "payments", "pay")], [403] * 3)
+            check(f"agent of user {u!r} cannot see Maya's request", ag("status", user=u, id=a1["request_id"])[0], 404)
+        check("request names the person", me("maya")["pending"][0]["for_id"], "maya")
         check("agent cannot approve", ag("approve-agent", id=a1["request_id"], ok=True)[0], 404)
         check("Daniel cannot approve it", do("daniel", "approve-agent", id=a1["request_id"], ok=True)[0], 403)
         do("maya", "approve-agent", id=a1["request_id"], ok=True)
@@ -168,5 +175,92 @@ with tempfile.TemporaryDirectory() as d:
         check("old session is dead after sign-out", do("maya", "try-app")[0], 401)
     finally:
         p.terminate()
+
+
+# ---------- Sign-in with OneWelcome, against a small fake sign-in server ----------
+IDP = "http://127.0.0.1:3986"
+want, change = {}, {}       # the last authorization request, and changes to the next ID token
+
+
+class Idp(BaseHTTPRequestHandler):
+    def out(self, x):
+        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(x).encode())
+
+    def do_GET(self):
+        self.out({"authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token"})
+
+    def do_POST(self):
+        f = dict(parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
+        pkce = base64.urlsafe_b64encode(hashlib.sha256(f["code_verifier"].encode()).digest()).rstrip(b"=").decode()
+        if pkce != want["code_challenge"] or f["redirect_uri"] != want["redirect_uri"] or f["client_id"] != "bank":
+            return self.out({"error": "invalid_grant"})
+        c = {"iss": IDP, "aud": "bank", "sub": "u-maya", "exp": time.time() + 60, "nonce": want["nonce"], **change}
+        self.out({"id_token": "x." + base64.urlsafe_b64encode(json.dumps(c).encode()).rstrip(b"=").decode() + ".x"})
+
+    def log_message(self, *a):
+        pass
+
+
+def get(path, cookie=""):
+    c = http.client.HTTPConnection("127.0.0.1", int(PORT), timeout=5)
+    c.request("GET", path, headers={"Cookie": cookie})
+    x = c.getresponse()
+    return x.status, x.read().decode(), x.getheader("Location"), [v for k, v in x.getheaders() if k == "Set-Cookie"]
+
+
+def signin(state=None, cookie=None, extra="", **c):
+    """One sign-in. Returns status, page, session cookie and the callback address."""
+    change.clear(); change.update(c)
+    _, _, to, ck = get("/login/onewelcome")
+    want.clear(); want.update({k: v[0] for k, v in parse_qs(urlsplit(to).query).items()})
+    flow = ck[0].split(";")[0] if cookie is None else cookie
+    back = "/callback?code=c1&state=" + (want["state"] if state is None else state) + extra
+    s, page, _, ck = get(back, flow)
+    return s, page, next((x.split(";")[0] for x in ck if x.startswith("sid=")), ""), (back, flow)
+
+
+idp = HTTPServer(("127.0.0.1", 3986), Idp)
+threading.Thread(target=idp.serve_forever, daemon=True).start()
+with tempfile.TemporaryDirectory() as d:
+    p = subprocess.Popen([sys.executable, here + "/app.py"], stdout=subprocess.DEVNULL,
+                         env={**os.environ, "STATE_FILE": d + "/s.json", "PORT": PORT, "BIND": "127.0.0.1", "AGENT_KEY": "k1",
+                              "LINKS": "u-maya=maya", "OIDC_ISSUER": IDP, "OIDC_CLIENT": "bank", "PUBLIC_URL": "https://bank.test"})
+    try:
+        for _ in range(50):
+            try:
+                call("/health"); break
+            except OSError:
+                time.sleep(.1)
+        check("Maya cannot be chosen from the list", call("/api/login", {"user": "maya"})[0], 403)
+        check("other test people still can", call("/api/login", {"user": "daniel"})[0], 200)
+        s, page, sid, back = signin()
+        check("sign-in works", (s, bool(sid)), (302, True))
+        check("request uses code, PKCE and openid", (want["response_type"], want["code_challenge_method"], want["scope"], want["redirect_uri"]),
+              ("code", "S256", "openid", "https://bank.test/callback"))
+        C = {"maya": sid}
+        check("the person is Maya, with the OneWelcome ID", (me("maya")["user"]["id"], me("maya")["claims"]["sub"], me("maya")["real"]), ("maya", "u-maya", True))
+        check("the same callback works only once", get(*back)[0], 400)
+        s, page, sid, _ = signin(sub="u-<b>x")
+        check("unlinked user gets no session", (s, sid, "u-&lt;b&gt;x" in page), (403, "", True))
+        for name, c in {"wrong nonce": {"nonce": "x"}, "wrong audience": {"aud": "other"}, "two audiences": {"aud": ["bank", "x"]}, "wrong issuer": {"iss": "http://evil"},
+                        "expired": {"exp": 1}, "no user": {"sub": ""}}.items():
+            check("ID token refused: " + name, signin(**c)[0::2][:2], (502, ""))
+        check("wrong state is refused", signin(state="x")[0], 400)
+        check("callback from another browser is refused", signin(cookie="flow=x")[0], 400)
+        check("wrong issuer in the callback is refused", signin(extra="&iss=http://evil")[0], 400)
+        check("user who says no gets no session", get("/callback?error=access_denied")[0], 400)
+        ag = lambda n, user, **b: call("/agent/" + n, {**b, "user": user}, X_Agent_Key="k1")[:2]
+        a = ag("pay", "u-maya", payee="City Power", amount=20)[1]["request_id"]
+        check("same user approves", do("maya", "approve-agent", id=a, ok=True), (200, "Allowed"))
+        check("agent of the same user sees it", (ag("status", "u-maya", id=a)[1]["status"], me("maya")["balance"]), ("paid", 18180.0))
+        check("agent of another user is refused", ag("balance", "u-x")[0], 403)
+    finally:
+        p.terminate(); idp.shutdown()
+
+# The rule itself: even a main owner cannot approve for another person.
+sys.path.insert(0, here); sys.dont_write_bytecode = True
+import app
+q = app.question({"uid": "maya", "mfa": False, "risky": False}, "approve-agent", requested_for="iris")
+check("owner cannot approve for another person", app.evaluate(q)[:2], ("DENY", "Same person"))
 print("FAILED:" if fails else "All passed.", fails or "")
 sys.exit(bool(fails))

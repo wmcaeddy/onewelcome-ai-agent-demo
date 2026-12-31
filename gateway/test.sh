@@ -11,7 +11,7 @@ C="docker compose -p agent-gw-test"
 trap 'docker rm -f agent-gw-idp agent-gw-harbour >/dev/null 2>&1; $C down -t 1 >/dev/null 2>&1; docker network rm $BANK_NET >/dev/null 2>&1' EXIT
 docker network create $BANK_NET >/dev/null
 # A separate throwaway copy of the bank, so the live test data is not touched.
-docker run -d --name agent-gw-harbour --network $BANK_NET --network-alias harbour -e AGENT_KEY -e STATE_FILE=/tmp/s.json \
+docker run -d --name agent-gw-harbour --network $BANK_NET --network-alias harbour -e AGENT_KEY -e LINKS=user1=maya -e STATE_FILE=/tmp/s.json \
   -v "$(cd .. && pwd)/test-bank/app.py":/app.py:ro python:3.12-slim python /app.py >/dev/null
 $C build -q bank
 $C create >/dev/null 2>&1

@@ -26,9 +26,9 @@ GW = os.environ.get("GW", "http://gateway:3000/mcp")
 fails = 0
 
 
-def tok(scope="bank:read bank:pay", aud=AUD, ttl=300, k=key, iss="http://idp:8080"):
+def tok(scope="bank:read bank:pay", aud=AUD, ttl=300, k=key, iss="http://idp:8080", sub="user1"):
     n = int(time.time())
-    c = {"iss": iss, "sub": "user1", "client_id": "agent1", "aud": aud, "scope": scope, "iat": n - 600, "exp": n + ttl}
+    c = {"iss": iss, "sub": sub, "client_id": "agent1", "aud": aud, "scope": scope, "iat": n - 600, "exp": n + ttl}
     return jwt.encode({"alg": "RS256", "kid": "t1"}, c, k).decode()
 
 
@@ -57,6 +57,8 @@ async def main():
     await check("transfer only waits", True, tok(), pay, {"amount": 20, "payee": "Ann"}, why="waiting")
     await check("money has not moved", True, tok("bank:read"), why="18200")
     await check("unknown request", False, tok("bank:read"), "payment_status", {"request_id": "x"}, why="Unknown")
+    await check("other user: balance", False, tok(sub="user2"), why="not linked")
+    await check("other user: pay", False, tok(sub="user2"), pay, {"amount": 20, "payee": "Ann"}, why="not linked")
     await check("transfer 501", False, tok(), pay, {"amount": 501, "payee": "Ann"}, why="between")
     await check("transfer -5", False, tok(), pay, {"amount": -5, "payee": "Ann"}, why="between")
     await check("transfer no amount", False, tok(), pay, {"payee": "Ann"})

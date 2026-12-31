@@ -163,7 +163,7 @@ const pages = {
     const list = (me.pending || []).map(p => {
       const agent = p.kind === "agent", action = agent ? "approve-agent" : "cosign";
       const can = agent ? me.user.role === "owner" : p.by_id !== me.user.id;
-      return row(eur(p.amount) + " to " + p.payee, "Asked by " + p.by + ". " + p.why, ...(can
+      return row(eur(p.amount) + " to " + p.payee, "Asked by " + p.by + (agent ? " for " + me.people.find(x => x.id === p.for_id).name : "") + ". " + p.why, ...(can
         ? [btn("Approve", () => run(action, {id: p.id, ok: true})), btn("Refuse", () => run(action, {id: p.id, ok: false}), 1)]
         : [pill("Waiting for " + (agent || p.by_id === "daniel" ? "Maya" : "Daniel"))]));
     });
@@ -263,7 +263,7 @@ function draw() {
   if (!me.user) {
     $("log").hidden = $("claims").hidden = true;
     return $("main").replaceChildren(el("h1", {textContent: "Welcome to Harbour Bank"}), el("p", {className: "sub", textContent: "Choose a test person to sign in."}), card("Test people", ...me.people.map(p => row(el("span", {className: "who"}, face(p), " " + p.name), p.role,
-      btn("Sign in", async () => { await post("/api/login", {user: p.id}); tab = ""; cleared = 0; refresh(true); })))));
+      p.real ? btn("Sign in with OneWelcome", () => { location.href = "/login/onewelcome"; }) : btn("Sign in", async () => { await post("/api/login", {user: p.id}); tab = ""; cleared = 0; refresh(true); })))));
   }
   $("who").append(el("div", {className: "persona"}, face(me.user), el("b", {textContent: me.user.name}), pill(me.user.role, {advisor: "violet", policy: "ok"}[kind(me.user.role)])));
   const add = x => $("who").append(x);
@@ -282,7 +282,7 @@ function draw() {
   $("main").replaceChildren(el("h1", {textContent: titles[tab][0]}), el("p", {className: "sub", textContent: titles[tab][1]}), ...pages[tab]().filter(Boolean));
   $("claims").hidden = !help;
   $("claims").replaceChildren(el("details", {open: openRows.has("claims"), ontoggle() { this.open ? openRows.add("claims") : openRows.delete("claims"); }},
-    el("summary", {textContent: "Sign-in claims (example)"}), el("small", {textContent: "What a sign-in token could say. This bank does not use a real sign-in service yet."}), json(me.claims)));
+    el("summary", {textContent: me.real ? "Sign-in claims" : "Sign-in claims (example)"}), el("small", {textContent: me.real ? "The user ID (sub) comes from OneWelcome. The AI agent must have the same one. The other values are test data." : "What a sign-in token could say. This test person did not use a real sign-in."}), json(me.claims)));
 }
 $("main").addEventListener("input", () => { dirty = true; });
 refresh(true);

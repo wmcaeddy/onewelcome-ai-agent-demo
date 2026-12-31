@@ -7,7 +7,8 @@ services:
     user: "65534:65534"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    environment: {STATE_FILE: /data/state.json, PYTHONDONTWRITEBYTECODE: "1", AGENT_KEY: "${AGENT_KEY:?}"}
+    environment: {STATE_FILE: /data/state.json, PYTHONDONTWRITEBYTECODE: "1", AGENT_KEY: "${AGENT_KEY:?}",
+                  OIDC_ISSUER: "${ISSUER:-}", OIDC_CLIENT: "${BANK_CLIENT:-}", PUBLIC_URL: "${BANK_URL:-}", LINKS: "${LINKS:-}"}
     command: ["python", "/app/app.py"]
     volumes: ["./app.py:/app/app.py:ro", "./index.html:/app/index.html:ro",
               "./budget.html:/app/budget.html:ro", "./guide.html:/app/guide.html:ro"]

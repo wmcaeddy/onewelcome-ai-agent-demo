@@ -19,7 +19,7 @@ Step-by-step record of how two AI agents (Claude and Open WebUI) were connected 
 | **OneWelcome Access** | OAuth / OIDC server. Signs the user in, asks for consent, issues a short-lived token |
 | **[agentgateway](https://agentgateway.dev)** v1.8.1 (open source) | Checks every call: token, scope, tool and amount |
 | **bank tool** (`gateway/bank.py`, FastMCP) | Turns allowed tool calls into requests to the bank. Checks the token again |
-| **Harbour Bank** (`test-bank/`) | Our own test bank. Fake people, fake money. Has its own rules and asks the owner to approve |
+| **Harbour Bank** (`test-bank/`) | Our own test bank. Fake people, fake money. Has its own rules. The person who uses the agent must also approve its payments |
 | **Cloudflare Tunnel** | Gives the gateway and the bank a public HTTPS name. No open ports |
 
 **Why a gateway?** An AI agent can be tricked or can make mistakes. The gateway is one fixed place, outside the agent, that says yes or no. The rules are in a config file, so the bank does not need to know about OAuth or MCP.
@@ -45,7 +45,7 @@ flowchart LR
   AI["Claude or Open WebUI<br/>AI agent / MCP client"]
 
   subgraph OIP["OneWelcome (tenant)"]
-    ACC["Access<br/>OAuth server<br/>one client per agent"]
+    ACC["Access<br/>OAuth server<br/>one client per agent<br/>+ one for the bank"]
     IDP["Login flow<br/>password / passkey"]
   end
 
@@ -62,7 +62,8 @@ flowchart LR
   GW -. "public keys" .-> ACC
   GW -- "allowed calls only" --> TOOL
   TOOL -- "private network + key" --> BANK
-  U -- "approve payment" --> BANK
+  U -- "sign in with the same user,<br/>approve payment" --> BANK
+  BANK -. "sign-in (PKCE)" .-> ACC
 ```
 
 ### Sign-in and tool call
@@ -86,8 +87,10 @@ sequenceDiagram
     GW->>GW: signature, issuer, audience, expiry, scope, amount
     GW->>T: call + same token
     T->>T: check the token again
-    T->>B: ask to pay
+    T->>B: ask to pay, with the user ID (sub) from the token
+    B->>B: which customer is this user?
     B-->>AI: waiting, no money has moved (via tool and gateway)
+    U->>B: sign in with the same OneWelcome user
     U->>B: open Transfers, click Approve
     AI->>GW: payment_status(request_id)
     GW-->>AI: paid
@@ -100,7 +103,7 @@ sequenceDiagram
 | OneWelcome | Who is the user? Did they consent? Is this client allowed to ask? | Unknown redirect URL, resource or scope |
 | Gateway | Valid token for **this** gateway? Scope fits the tool? Amount from 0 to 500? | A transfer of 5,000. A token for another app |
 | Bank tool | Token checked a second time | A direct call without a token |
-| Bank | Does the owner still allow the agent? Has the owner approved this payment? | The owner clicked **Stop access** |
+| Bank | Is the agent's user linked to a customer? Does the owner still allow the agent? Did **the same person** approve this payment? | The agent is signed in as another user. The owner clicked **Stop access** |
 
 ---
 
@@ -115,7 +118,9 @@ sequenceDiagram
 | Audience | The gateway URL. A token for another app does not work here |
 | Scopes | `bank:read` (balance, payments), `bank:pay` (ask for a transfer) |
 | Gateway → tool | The user's token is passed on and checked again |
-| Tool → bank | Shared key on a private Docker network |
+| Tool → bank | Shared key on a private Docker network, plus the user ID (`sub`) from the checked token |
+| User → bank website | OpenID Connect with the same OneWelcome tenant, authorization code + PKCE, own client |
+| Same person | The bank has a list (`LINKS`) that says which OneWelcome user is which customer. The agent and the website both use it |
 
 ---
 
@@ -157,13 +162,28 @@ Access Admin → **Configuration → Web clients → Add**. Use one client per A
 
 The word `bank` in the redirect URL is the Connection ID that you set in Open WebUI (section 6b).
 
+**Third client, for the bank website.** This is a normal sign-in, not an agent:
+
+| Setting | Value |
+|---|---|
+| Name / Client ID | `Harbour Bank` / `harbour-bank` |
+| Authentication | Public (PKCE) |
+| Grant type | Authorization code |
+| Redirect URL | `https://bank.<your-domain>/callback` |
+| Scope | `openid` |
+| Identity provider | The same one as the agents |
+| Issue refresh tokens | false |
+
 ### 3.3 Identity provider
 Access Admin → **Configuration → Identity providers**. We used a separate provider for the agent, with the normal login pages, so other apps are not touched.
 
 > **Important:** the session webhook behind this provider must return the user's data (`userData`). See section 8.
 
 ### 3.4 Test user
-Register on the login page yourself. Use fake data and no admin rights.
+1. Register on the login page yourself. Use fake data and no admin rights. For a clear demo, give the user the same name as the bank customer, **Maya Lin**.
+2. Open the bank and sign in with OneWelcome. The first time, the bank stops and shows the User ID, because it is not linked yet.
+3. Put that ID in `.env`: `LINKS=<user-id>=maya`, and start the bank again.
+4. Optional: register a second user and do **not** link it. Use it to show that the bank refuses an agent of another person.
 
 ---
 
@@ -177,7 +197,7 @@ Register on the login page yourself. Use fake data and no admin rights.
 │   ├── bank.py           # MCP tools
 │   ├── compose.yaml, Dockerfile
 │   ├── up.sh             # start:  ./up.sh agentgw.<your-domain>
-│   └── test.sh, test/    # 18 checks with a throwaway key
+│   └── test.sh, test/    # 20 checks with a throwaway key
 ├── open-webui/           # optional second agent
 │   ├── compose.yaml
 │   └── first-admin.sh    # run once, makes the admin account
@@ -185,7 +205,7 @@ Register on the login page yourself. Use fake data and no admin rights.
     ├── app.py            # the bank; all rules are in evaluate()
     ├── index.html, budget.html, guide.html
     ├── compose.yaml
-    └── test.py           # 100 checks
+    └── test.py           # 136 checks
 ```
 
 ### 4.2 Start
@@ -214,7 +234,7 @@ cd ../open-webui
 
 All services listen on `127.0.0.1` only. The bank refuses its agent door (`/agent/*`) for every request that comes through the tunnel.
 
-> The bank has no real sign-in: anyone with the link can choose a test person. Keep it for fake data only.
+> With `BANK_CLIENT` set, linked customers and Maya must sign in with OneWelcome. The other test people can still be chosen from the list by anyone with the link. Without `BANK_CLIENT`, the bank has no real sign-in at all. Keep it for fake data only.
 
 ---
 
@@ -282,8 +302,16 @@ mcpGuardrails:
 1. Start a chat, then **+ → Tools → Harbour Bank**. The OneWelcome sign-in page opens. Sign in and accept the consent.
 2. *"Show my balance."*
 3. *"Pay EUR 20 to City Power."* The status is `waiting`, and no money has moved.
-4. In the bank, sign in as **Maya Lin**, open **Transfers** and click **Approve**.
+4. In the bank, choose **Sign in with OneWelcome** as **the same user**, open **Transfers** and click **Approve**.
 5. *"Check the payment status and my balance."* The payment is now `paid`.
+
+**Before a demo, or to change user:** OneWelcome remembers the sign-in for each client in the browser. If another user connected the agent before, that user can be used again without a question.
+
+1. Open a new Incognito window and sign in to Open WebUI.
+2. Open `https://chat.<your-domain>/oauth/clients/mcp:bank/authorize` and sign in as the right user.
+3. Sign in to the bank as the same user. It asks separately, because it is another client.
+
+Always start from the app. A sign-in address copied to another window fails with `invalid_session`.
 
 > Your prompts and the bank's answers go to the model provider. Use fake data only.
 
@@ -306,16 +334,20 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | `close_account` | Denied |
 | No token, expired token, wrong audience, wrong issuer, wrong signing key | 401 |
 | Bank tool called directly without a token | 401 |
+| Agent signed in as a user who is not linked | Balance and payment denied |
+| Another person tries to approve the agent's payment | Denied |
 
 ### What was tested, and how
 
 | Test | Status |
 |---|---|
-| 100 bank checks and 18 gateway checks on the server | Passed |
+| 136 bank checks and 20 gateway checks on the server | Passed |
 | Sign-in from Claude through OneWelcome | Passed |
 | Claude reads balance and payments | Passed, with the first version of the demo (sample data inside the bank tool) |
 | Claude: transfer of 5,000 | Denied by the gateway, same first version |
 | Open WebUI → OneWelcome sign-in → gateway → Harbour Bank → owner approval | Passed. The agent asked for €20, the owner approved, and the balance went from 18,200 to 18,180 |
+| Same chain with **one OneWelcome user** for the agent and the bank website | Passed. Same amounts, status `paid` in the agent and in the bank |
+| Agent signed in as another OneWelcome user, bank open as Maya | Refused by the bank: "not linked to a bank customer" |
 | Claude → gateway → Harbour Bank → owner approval | Each part is tested. The full chain with a real Claude sign-in is **not tested yet** |
 | Open WebUI files in this repository | Adapted from the running setup (names moved to `.env`). This exact version has **not been run yet** |
 | Real token with `bank:read` only | Not tested yet (tested with a throwaway key) |
@@ -333,6 +365,8 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | Client secret method | By its source code, Open WebUI sends the secret in the request body. The OneWelcome client was set to "basic", and the sign-in still worked |
 | A free AI model returned errors | One free model failed twice, although its uptime was listed as 100%. Keep a second model, and test just before a demo |
 | An agent that can pay by itself is a risk | The agent can only **ask**. The owner approves in the bank, outside the chat |
+| The agent and the approval could belong to different people | The first version showed every agent user the same account. Now the bank compares the OneWelcome user of the agent with the user who approves |
+| The agent used an old user, although the bank was open as Maya | OneWelcome remembers the sign-in per client. Use a new Incognito window to change user (section 6b) |
 | A co-owner could approve their own large payment (bug in our bank) | The bank now needs two different people, and a test checks this |
 
 ---
@@ -341,8 +375,9 @@ gateway/test.sh               # gateway rules, in a separate test stack
 
 - [x] Test the full chain with an owner approval (Open WebUI).
 - [ ] Test the same chain with Claude.
-- [ ] Add OneWelcome sign-in to the test bank. Today you choose a test person.
-- [ ] Link the agent's `sub` to a bank customer. Today every agent user sees the same test account.
+- [x] Add OneWelcome sign-in to the test bank.
+- [x] Link the agent's `sub` to a bank customer, and let only the same person approve.
+- [ ] Link users without a config file, for example with a step in the bank where the customer links their own sign-in.
 - [ ] Stop an issued token at once. A JWT works until it expires (15 minutes) unless it is checked live, for example with token introspection. In the bank, **Stop access** already works at once.
 - [ ] Try a central policy service instead of rules in the gateway config.
 - [ ] Measure the delay that the gateway adds.
@@ -356,6 +391,7 @@ gateway/test.sh               # gateway rules, in a separate test stack
 |---|---|
 | Stop the agent only | Bank → Security and apps → **Stop access** for the AI agent |
 | Stop all agent sign-ins | Access Admin → Web clients → disable or delete `ai-agent-claude` and `ai-agent-openwebui` |
+| Bank sign-in with OneWelcome | Empty `BANK_CLIENT` in `.env`, start the bank again, then delete the client `harbour-bank` |
 | Open WebUI | `cd open-webui && docker compose --env-file ../.env -p open-webui down` (add `-v` to delete its data too) |
 | Gateway | `docker rm -f agent-gw-gateway-1 agent-gw-bank-1` |
 | Bank | `cd test-bank && docker compose --env-file ../.env -p test-bank down` |

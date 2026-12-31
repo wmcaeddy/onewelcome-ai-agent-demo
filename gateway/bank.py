@@ -4,6 +4,7 @@ import httpx
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.providers.jwt import JWTVerifier
+from fastmcp.server.dependencies import get_access_token
 
 auth = JWTVerifier(
     jwks_uri=os.environ["JWKS_URI"],
@@ -14,9 +15,13 @@ mcp = FastMCP("demo-bank", auth=auth)
 
 
 def bank(name: str, **body) -> dict:
-    """Ask Harbour Bank. It checks the owner's rules again on its side."""
+    """Ask Harbour Bank for the signed-in user. It checks the owner's rules again on its side."""
+    token = get_access_token()          # already checked: signature, issuer, audience, expiry
+    user = token and token.claims.get("sub")
+    if not user:
+        raise ToolError("The token does not name a user")
     try:
-        r = httpx.post(f"{os.environ['BANK_URL']}/agent/{name}", json=body, timeout=10,
+        r = httpx.post(f"{os.environ['BANK_URL']}/agent/{name}", json={**body, "user": user}, timeout=10,
                        headers={"X-Agent-Key": os.environ["AGENT_KEY"]})
         out = r.json()
     except (httpx.HTTPError, ValueError):
