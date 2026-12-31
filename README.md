@@ -2,7 +2,7 @@
 
 > Generic, anonymised write-up of a demo setup. All tenant names, domains, IDs and secrets are placeholders. This is a personal demo, not official product documentation.
 
-Step-by-step record of how an AI agent (Claude) was connected to a test bank, with OneWelcome (OIP) for sign-in and consent, and an open-source gateway in the middle. Use it to rebuild the setup later.
+Step-by-step record of how two AI agents (Claude and Open WebUI) were connected to a test bank, with OneWelcome (OIP) for sign-in and consent, and an open-source gateway in the middle. Use it to rebuild the setup later.
 
 > **Masking:** secrets, tokens and passwords are replaced with `<…>` placeholders. Replace them with your own values.
 
@@ -15,6 +15,7 @@ Step-by-step record of how an AI agent (Claude) was connected to a test bank, wi
 | Component | Role |
 |---|---|
 | **Claude** (custom connector) | The AI agent. It is an MCP client |
+| **[Open WebUI](https://github.com/open-webui/open-webui)** v0.14.3 (`open-webui/`) | A second AI agent that you host yourself. You choose the AI model. See section 6b |
 | **OneWelcome Access** | OAuth / OIDC server. Signs the user in, asks for consent, issues a short-lived token |
 | **[agentgateway](https://agentgateway.dev)** v1.8.1 (open source) | Checks every call: token, scope, tool and amount |
 | **bank tool** (`gateway/bank.py`, FastMCP) | Turns allowed tool calls into requests to the bank. Checks the token again |
@@ -31,6 +32,7 @@ Step-by-step record of how an AI agent (Claude) was connected to a test bank, wi
 | Access Admin | `https://<tenant>.gw.<oip-region-domain>/access-admin/` |
 | AI gateway (MCP URL) | `https://agentgw.<your-domain>/mcp` |
 | Test bank | `https://bank.<your-domain>/` |
+| Open WebUI (optional) | `https://chat.<your-domain>/` |
 | Host | One small Linux server with Docker |
 
 ---
@@ -40,10 +42,10 @@ Step-by-step record of how an AI agent (Claude) was connected to a test bank, wi
 ```mermaid
 flowchart LR
   U([User<br/>account owner])
-  AI["Claude<br/>AI agent / MCP client"]
+  AI["Claude or Open WebUI<br/>AI agent / MCP client"]
 
   subgraph OIP["OneWelcome (tenant)"]
-    ACC["Access<br/>OAuth server<br/>client: ai-agent-claude"]
+    ACC["Access<br/>OAuth server<br/>one client per agent"]
     IDP["Login flow<br/>password / passkey"]
   end
 
@@ -69,7 +71,7 @@ flowchart LR
 sequenceDiagram
     autonumber
     actor U as User
-    participant AI as Claude
+    participant AI as AI agent
     participant GW as agentgateway
     participant ACC as OneWelcome Access
     participant T as bank tool
@@ -107,7 +109,7 @@ sequenceDiagram
 | Topic | Choice |
 |---|---|
 | Flow | OAuth 2.0 authorization code + **PKCE** |
-| Client type | Public client, registered by hand in OneWelcome (no client secret) |
+| Client type | Registered by hand in OneWelcome, one per agent. Claude: public client, no secret. Open WebUI: client secret + PKCE |
 | Discovery | The gateway answers 401 and points to its protected resource metadata, which names OneWelcome as the authorization server |
 | Token | JWT access token, valid 15 minutes, no refresh token |
 | Audience | The gateway URL. A token for another app does not work here |
@@ -145,6 +147,16 @@ Access Admin → **Configuration → Web clients → Add**. Use one client per A
 | Identity provider | `<agent-idp-id>` (see 3.3) |
 | Skip consent page | **false** |
 
+**Second client, for Open WebUI.** Same settings as above, except:
+
+| Setting | Value |
+|---|---|
+| Name / Client ID | `AI Agent - Open WebUI` / `ai-agent-openwebui` |
+| Authentication | Client secret (basic) |
+| Redirect URL | `https://chat.<your-domain>/oauth/clients/mcp:bank/callback` |
+
+The word `bank` in the redirect URL is the Connection ID that you set in Open WebUI (section 6b).
+
 ### 3.3 Identity provider
 Access Admin → **Configuration → Identity providers**. We used a separate provider for the agent, with the normal login pages, so other apps are not touched.
 
@@ -166,6 +178,9 @@ Register on the login page yourself. Use fake data and no admin rights.
 │   ├── compose.yaml, Dockerfile
 │   ├── up.sh             # start:  ./up.sh agentgw.<your-domain>
 │   └── test.sh, test/    # 18 checks with a throwaway key
+├── open-webui/           # optional second agent
+│   ├── compose.yaml
+│   └── first-admin.sh    # run once, makes the admin account
 └── test-bank/
     ├── app.py            # the bank; all rules are in evaluate()
     ├── index.html, budget.html, guide.html
@@ -183,6 +198,10 @@ docker compose --env-file ../.env -p test-bank up -d
 
 cd ../gateway
 ./up.sh agentgw.<your-domain>
+
+# optional: Open WebUI. It asks for the admin email and password
+cd ../open-webui
+./first-admin.sh
 ```
 
 ### 4.3 Public names (Cloudflare Tunnel)
@@ -191,8 +210,9 @@ cd ../gateway
 |---|---|
 | `agentgw.<your-domain>` | `http://localhost:3000` |
 | `bank.<your-domain>` | `http://localhost:3100` |
+| `chat.<your-domain>` (optional) | `http://localhost:3200` |
 
-Both services listen on `127.0.0.1` only. The bank refuses its agent door (`/agent/*`) for every request that comes through the tunnel.
+All services listen on `127.0.0.1` only. The bank refuses its agent door (`/agent/*`) for every request that comes through the tunnel.
 
 > The bank has no real sign-in: anyone with the link can choose a test person. Keep it for fake data only.
 
@@ -239,6 +259,36 @@ mcpGuardrails:
 
 ---
 
+## 6b. Connect Open WebUI
+
+**AI model** (Settings → Connections → **+** → OpenAI-Compatible, Chat Completions)
+
+1. Enter the address of your model provider and your own API key. We used OpenRouter: `https://openrouter.ai/api/v1`.
+2. Under **Advanced → Model IDs**, add only the models you want. The model must support **tool calling**.
+
+**Bank tool** (Settings → Integrations → Connectors → Add)
+
+| Field | Value |
+|---|---|
+| Type | MCP (Streamable HTTP) |
+| Name | Harbour Bank |
+| **Connection ID** | `bank`. It fills in by itself from the name, so check it before you save |
+| URL | `https://agentgw.<your-domain>/mcp` |
+| Authentication | OAuth 2.1 (Static) |
+| Client ID / secret | `ai-agent-openwebui` / the secret from OneWelcome |
+
+**Try it**
+
+1. Start a chat, then **+ → Tools → Harbour Bank**. The OneWelcome sign-in page opens. Sign in and accept the consent.
+2. *"Show my balance."*
+3. *"Pay EUR 20 to City Power."* The status is `waiting`, and no money has moved.
+4. In the bank, sign in as **Maya Lin**, open **Transfers** and click **Approve**.
+5. *"Check the payment status and my balance."* The payment is now `paid`.
+
+> Your prompts and the bank's answers go to the model provider. Use fake data only.
+
+---
+
 ## 7. Verification
 
 ### Automatic tests
@@ -265,7 +315,9 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | Sign-in from Claude through OneWelcome | Passed |
 | Claude reads balance and payments | Passed, with the first version of the demo (sample data inside the bank tool) |
 | Claude: transfer of 5,000 | Denied by the gateway, same first version |
+| Open WebUI → OneWelcome sign-in → gateway → Harbour Bank → owner approval | Passed. The agent asked for €20, the owner approved, and the balance went from 18,200 to 18,180 |
 | Claude → gateway → Harbour Bank → owner approval | Each part is tested. The full chain with a real Claude sign-in is **not tested yet** |
+| Open WebUI files in this repository | Adapted from the running setup (names moved to `.env`). This exact version has **not been run yet** |
 | Real token with `bank:read` only | Not tested yet (tested with a throwaway key) |
 
 ---
@@ -277,6 +329,9 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | Sign-in from Claude failed after the passkey was accepted | Most likely, the session webhook of the first identity provider did not return `userData`. A separate provider with a webhook that does return it fixed the sign-in |
 | Gateway could not use the default key address | Set the JWKS URL by hand (`…/oauth/v1/keys`) |
 | Token audience | Set both *Default Audiences* and *Additional Resources* to the gateway URL. Do not switch off the audience check |
+| Open WebUI sign-in goes to the wrong callback | The Connection ID is part of the redirect URL. It must match the one in OneWelcome |
+| Client secret method | By its source code, Open WebUI sends the secret in the request body. The OneWelcome client was set to "basic", and the sign-in still worked |
+| A free AI model returned errors | One free model failed twice, although its uptime was listed as 100%. Keep a second model, and test just before a demo |
 | An agent that can pay by itself is a risk | The agent can only **ask**. The owner approves in the bank, outside the chat |
 | A co-owner could approve their own large payment (bug in our bank) | The bank now needs two different people, and a test checks this |
 
@@ -284,13 +339,14 @@ gateway/test.sh               # gateway rules, in a separate test stack
 
 ## 9. Open items
 
-- [ ] Test the full chain with a real Claude sign-in and an owner approval.
+- [x] Test the full chain with an owner approval (Open WebUI).
+- [ ] Test the same chain with Claude.
 - [ ] Add OneWelcome sign-in to the test bank. Today you choose a test person.
 - [ ] Link the agent's `sub` to a bank customer. Today every agent user sees the same test account.
 - [ ] Stop an issued token at once. A JWT works until it expires (15 minutes) unless it is checked live, for example with token introspection. In the bank, **Stop access** already works at once.
 - [ ] Try a central policy service instead of rules in the gateway config.
 - [ ] Measure the delay that the gateway adds.
-- [ ] Connect a second AI client with its own client ID.
+- [x] Connect a second AI client with its own client ID (Open WebUI).
 
 ---
 
@@ -299,8 +355,9 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | Change | Undo |
 |---|---|
 | Stop the agent only | Bank → Security and apps → **Stop access** for the AI agent |
-| Stop all agent sign-ins | Access Admin → Web clients → disable or delete `ai-agent-claude` |
+| Stop all agent sign-ins | Access Admin → Web clients → disable or delete `ai-agent-claude` and `ai-agent-openwebui` |
+| Open WebUI | `cd open-webui && docker compose --env-file ../.env -p open-webui down` (add `-v` to delete its data too) |
 | Gateway | `docker rm -f agent-gw-gateway-1 agent-gw-bank-1` |
 | Bank | `cd test-bank && docker compose --env-file ../.env -p test-bank down` |
-| Public names | Remove the two tunnel routes |
+| Public names | Remove the tunnel routes |
 | Scopes and identity provider | Delete them after the client is gone |

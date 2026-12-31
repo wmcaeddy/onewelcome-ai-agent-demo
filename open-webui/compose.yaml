@@ -1,0 +1,22 @@
+services:
+  web:
+    image: ghcr.io/open-webui/open-webui:v0.14.3-slim
+    restart: unless-stopped
+    mem_limit: 1400m
+    security_opt: ["no-new-privileges:true"]
+    # Only this server can reach it. A public address needs a tunnel route.
+    ports: ["127.0.0.1:3200:8080"]
+    volumes: ["data:/app/backend/data"]
+    environment:
+      WEBUI_URL: https://${CHAT_HOST:?}
+      CORS_ALLOW_ORIGIN: https://${CHAT_HOST:?}
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?}   # keep the same value, or saved sign-ins are lost
+      WEBUI_SESSION_COOKIE_SECURE: "true"
+      WEBUI_AUTH_COOKIE_SECURE: "true"
+      ENABLE_SIGNUP: "false"
+      ENABLE_OLLAMA_API: "false"
+      # Used once by first-admin.sh, empty after that.
+      WEBUI_ADMIN_NAME: Admin
+      WEBUI_ADMIN_EMAIL: ${WEBUI_ADMIN_EMAIL:-}
+      WEBUI_ADMIN_PASSWORD: ${WEBUI_ADMIN_PASSWORD:-}
+volumes: {data: {}}
