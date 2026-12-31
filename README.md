@@ -20,7 +20,7 @@ Step-by-step record of how two AI agents (Claude and Open WebUI) were connected 
 | **[Open WebUI](https://github.com/open-webui/open-webui)** v0.14.3 (`open-webui/`) | A second AI agent that you host yourself. You choose the AI model. See section 6b |
 | **OneWelcome Access** | OAuth / OIDC server. Signs the user in, asks for consent, issues a short-lived token |
 | **[agentgateway](https://agentgateway.dev)** v1.8.1 (open source) | Checks every call: token, scope, tool and amount |
-| **bank tool** (`gateway/bank.py`, FastMCP) | Turns allowed tool calls into requests to the bank. Checks the token again |
+| **bank tool** (`gateway/bank.py`, FastMCP) | Turns allowed tool calls into requests to the bank. Checks the token and the scope again ([section 5b](#5b-the-mcp-server-fastmcp)) |
 | **Harbour Bank** (`test-bank/`) | Our own test bank. Fake people, fake money. Has its own rules. The person who uses the agent must also approve its payments |
 | **Cloudflare Tunnel** | Gives the gateway and the bank a public HTTPS name. No open ports |
 
@@ -298,6 +298,50 @@ mcpGuardrails:
 ### 5.4 These rules are static
 
 The decision is made on every call, but the rules are fixed. They are the same for all users and agents. To change one, edit the file and run `gateway/up.sh` again. For rules that depend on the user, the agent or the total paid today, use a central policy service (see [open items](#9-open-items)).
+
+---
+
+## 5b. The MCP server (FastMCP)
+
+The agent speaks MCP, but the bank has only a web API. [FastMCP](https://gofastmcp.com), an open-source Python framework, connects the two. All the code is in [`gateway/bank.py`](gateway/bank.py).
+
+`Agent → agentgateway → MCP server (FastMCP) → Harbour Bank`
+
+**Publish a tool.** A small Python function becomes an MCP tool:
+
+```python
+mcp = FastMCP("demo-bank", auth=auth)
+
+@mcp.tool
+def get_balance() -> dict:
+    """Get the Harbour Bank test account balance."""
+    return bank("bank:read", "balance")
+```
+
+The agent sees only the name, the inputs and the description. It never sees the code or the bank's address.
+
+**Check the token, then call the bank.** Every bank tool uses the same steps (shortened):
+
+```python
+auth = JWTVerifier(jwks_uri=..., issuer=..., audience=...)   # signature, issuer, audience, expiry
+
+if not token or scope not in token.scopes:
+    raise ToolError(...)
+user = token.claims.get("sub")
+httpx.post(f"{BANK_URL}/agent/{name}", json={**body, "user": user}, headers={"X-Agent-Key": ...})
+```
+
+- The user ID comes from the token, not from the agent. So the agent cannot ask for another user's account.
+- The bank also asks for a key that only the MCP server has.
+
+| | agentgateway | MCP server (FastMCP) |
+|---|---|---|
+| Job | Guards the door | Translates MCP calls into bank requests |
+| Decides | Who may call which tool, and the amount limit | What each tool does |
+| We wrote | Settings only | A short Python file |
+| Public | Yes, through the tunnel | No, it has no public port |
+
+If an application already has its own MCP server, you do not need this part. Put the gateway in front of that server.
 
 ---
 
