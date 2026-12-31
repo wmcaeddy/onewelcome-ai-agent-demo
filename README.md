@@ -243,13 +243,29 @@ All services listen on `127.0.0.1` only. The bank refuses its agent door (`/agen
 
 ## 5. Gateway rules
 
-From [`gateway/gateway.tmpl.yaml`](gateway/gateway.tmpl.yaml):
+OneWelcome puts the scopes in the token. The gateway checks them on every call, and also checks the amount. Both rules are in [`gateway/gateway.tmpl.yaml`](gateway/gateway.tmpl.yaml).
+
+### 5.1 Scope rule: allow if it matches
 
 ```yaml
 mcpAuthorization:
   rules:
   - 'mcp.tool.name in ["get_balance", "list_transactions", "payment_status"] && jwt.scope.contains("bank:read")'
   - 'mcp.tool.name == "transfer_funds" && jwt.scope.contains("bank:pay")'
+```
+
+| Tool | Needs | Note |
+|---|---|---|
+| `get_balance`, `list_transactions`, `payment_status` | `bank:read` | Read only |
+| `transfer_funds` | `bank:pay` | Up to 500, and the owner must approve |
+| `close_account` | — | No rule allows it, so it is always blocked and hidden from the agent |
+
+- If no rule matches, the call is denied.
+- The agent does not see tools that it may not use. With only `bank:read`, it never sees `transfer_funds`.
+
+### 5.2 Amount rule: deny if it matches
+
+```yaml
 mcpGuardrails:
   processors:
   - kind: expression
@@ -261,14 +277,26 @@ mcpGuardrails:
       tools/call: request
 ```
 
-| Tool | Needs | Note |
-|---|---|---|
-| `get_balance`, `list_transactions`, `payment_status` | `bank:read` | Read only |
-| `transfer_funds` | `bank:pay` | Up to 500, and the owner must approve |
-| `close_account` | — | No rule allows it, so it is always blocked and hidden from the agent |
-
-- Everything without a rule is denied.
+- This rule works the other way round: if the condition is true, the call is **denied**.
 - If the amount is missing or is text, the call is denied too.
+- The limit is only in the gateway, not in OneWelcome. It is per payment, not a daily total. Ten payments of 500 would all pass the gateway, but the owner must still approve each one.
+
+### 5.3 Examples
+
+| Scopes in the token | Call | Result at the gateway |
+|---|---|---|
+| `bank:read` | `get_balance` | Allowed |
+| `bank:read` | `transfer_funds`, 10 | Denied: no scope rule matches |
+| `bank:read bank:pay` | `transfer_funds`, 20 | Allowed. The bank then waits for the owner |
+| `bank:read bank:pay` | `transfer_funds`, 500 | Allowed. The bank then waits for the owner |
+| `bank:read bank:pay` | `transfer_funds`, 501 | Denied: "Transfers must be between 0 and 500" |
+| `bank:read bank:pay` | `close_account` | Denied: no scope rule matches |
+
+`gateway/test.sh` checks all six examples with test tokens.
+
+### 5.4 These rules are static
+
+The decision is made on every call, but the rules are fixed. They are the same for all users and agents. To change one, edit the file and run `gateway/up.sh` again. For rules that depend on the user, the agent or the total paid today, use a central policy service (see [open items](#9-open-items)).
 
 ---
 
