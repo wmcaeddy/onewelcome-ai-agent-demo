@@ -4,6 +4,8 @@
 
 Step-by-step record of how two AI agents (Claude and Open WebUI) were connected to a test bank, with OneWelcome (OIP) for sign-in and consent, and an open-source gateway in the middle. Use it to rebuild the setup later.
 
+**Want to show it to people?** Follow the [demo script](DEMO.md).
+
 > **Masking:** secrets, tokens and passwords are replaced with `<…>` placeholders. Replace them with your own values.
 
 ---
@@ -192,6 +194,7 @@ Access Admin → **Configuration → Identity providers**. We used a separate pr
 ### 4.1 Files
 ```
 ├── .env.example          # copy to .env
+├── DEMO.md               # what to click, type and say in a demo
 ├── gateway/
 │   ├── gateway.tmpl.yaml # the gateway rules
 │   ├── bank.py           # MCP tools
@@ -345,6 +348,8 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | Sign-in from Claude through OneWelcome | Passed |
 | Claude reads balance and payments | Passed, with the first version of the demo (sample data inside the bank tool) |
 | Claude: transfer of 5,000 | Denied by the gateway, same first version |
+| Open WebUI: transfer of 5,000 | Denied in a demo run. The gateway log was not checked |
+| **Stop access** in the bank, then a call from Open WebUI | Not tested live yet. The rule itself is in the bank tests |
 | Open WebUI → OneWelcome sign-in → gateway → Harbour Bank → owner approval | Passed. The agent asked for €20, the owner approved, and the balance went from 18,200 to 18,180 |
 | Same chain with **one OneWelcome user** for the agent and the bank website | Passed. Same amounts, status `paid` in the agent and in the bank |
 | Agent signed in as another OneWelcome user, bank open as Maya | Refused by the bank: "not linked to a bank customer" |
