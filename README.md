@@ -375,7 +375,7 @@ gateway/test.sh               # gateway rules, in a separate test stack
 | Test | Status |
 |---|---|
 | 136 bank checks and 27 gateway checks on the server | Passed |
-| Second scope check in the bank tool | Passed with throwaway keys. Not repeated yet with a real OneWelcome sign-in |
+| Second scope check in the bank tool | Passed with throwaway keys. With a real OneWelcome sign-in, reading the balance passed; a payment has not been repeated yet |
 | Sign-in from Claude through OneWelcome | Passed |
 | Claude reads balance and payments | Passed, with the first version of the demo (sample data inside the bank tool) |
 | Claude: transfer of 5,000 | Denied by the gateway, same first version |
