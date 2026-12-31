@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour Bank (test)</title>
+<style>
+:root{--navy:#1f3780;--ink:#17233c;--soft:#5d6b82;--line:#dfe5ec;--bg:#f0f4f7;--card:#fff;--gold:#a87808;--goldbg:#fff8dc;--ok:#08795a;--okbg:#e4f8ef;--warn:#955400;--warnbg:#fff3d6;--bad:#c01f45;--badbg:#ffe9ee;--demo:#6f58d9;--head:"Outfit","Avenir Next","Century Gothic","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.5 "Inter","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:44px}
+header{background:#fff;border-bottom:1px solid var(--line);padding:11px 24px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.brand{display:flex;align-items:center;gap:9px;font:700 22px var(--head);color:var(--navy)}.brand i{font-style:normal;color:var(--gold)}.brand svg{width:26px;height:26px}
+.tag{font:600 10.5px var(--head);letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:3px 8px;color:var(--soft)}
+#who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1;justify-content:flex-end}
+.persona{display:flex;align-items:center;gap:9px;margin:0 auto;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-size:14px}
+.face{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;font:600 12px var(--head);background:#e6ebfa;color:var(--navy)}.face.advisor{background:#ece8fd;color:#5139b8}.face.policy{background:var(--okbg);color:var(--ok)}
+.pill{display:inline-block;font:600 11px var(--head);letter-spacing:.04em;text-transform:uppercase;border:1px solid;border-radius:99px;padding:3px 10px;color:var(--gold);background:var(--goldbg);white-space:nowrap}
+.pill.ok{color:var(--ok);background:var(--okbg)}.pill.bad{color:var(--bad);background:var(--badbg)}.pill.violet{color:var(--demo);background:#f1eefe}
+.note{background:var(--goldbg);color:#6b4b00;padding:5px 24px;font-size:13px;border-bottom:1px solid #f0dfa4}
+#shell{display:flex;gap:20px;align-items:flex-start;padding:18px 22px}
+#side{flex:0 0 218px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 2px 8px #1f37800d}
+#main{flex:1;min-width:0}
+h1{font:700 25px/1.2 var(--head);color:var(--navy);margin:2px 0 4px}.sub{color:var(--soft);margin:0 0 18px}
+nav{display:grid;gap:5px}
+nav button{display:flex;gap:10px;align-items:center;background:none;color:#40506a;border:1px solid transparent;border-left:3px solid transparent;text-align:left;padding:9px 11px;font:500 14.5px var(--head)}
+nav button svg,.brand svg,button svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}nav svg{width:17px;height:17px;flex:none}
+nav button:hover{background:var(--bg)}nav button.on{background:#edf7fd;border-color:#c6e3f4;border-left-color:var(--navy);color:var(--navy);font-weight:600}
+.demo{border:1.5px dashed var(--demo)!important;background:repeating-linear-gradient(135deg,#6f58d90d 0 9px,transparent 9px 18px),#fff!important}
+.people{margin:18px -8px 0;border-radius:8px;padding:10px 8px;font-size:13.5px}.people h3,.people h4{font:600 11.5px var(--head);letter-spacing:.06em;text-transform:uppercase;margin:0 0 6px}.people h3{color:var(--soft)}.people h4{color:var(--gold);margin-top:14px}
+.people ul{margin:0;padding:0;list-style:none}.people li{display:flex;gap:9px;align-items:center;border-left:3px solid #c9971c;border-radius:5px;padding:6px 8px;margin-bottom:5px}.people li.advisor{border-color:#8a76ea}.people li.policy{border-color:#1fa67d}.people .me{background:#e9f1fa}.people li b{display:block;font:600 13.5px var(--head)}
+.tip{border-radius:8px;padding:11px 15px;margin-bottom:16px;color:#4532a3;font-size:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px #1f37800d}
+h2{font:600 15.5px var(--head);letter-spacing:.02em;text-transform:uppercase;margin:0 0 10px}
+.acct{font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft)}
+.big{font:700 42px/1.25 var(--head);color:var(--navy);font-variant-numeric:tabular-nums;margin-bottom:14px}
+.pair{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:12px}.pair small{font-size:11px;letter-spacing:.04em;text-transform:uppercase}.pair b{font:600 14px var(--head)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-weight:500}
+.row>:first-child{flex:1;min-width:180px}
+h2+.row{border-top:0}
+.rule{display:flex;gap:13px;align-items:center;border:1px solid var(--line);background:#f8fafcd9;border-radius:8px;padding:10px 12px;margin-top:9px;font:600 14px var(--head)}.rule svg{flex:none;width:32px;height:32px;padding:7px;border:1px solid var(--line);border-radius:7px;background:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+small{color:var(--soft);display:block;font:400 13px/1.45 "Inter","Segoe UI",system-ui,-apple-system,sans-serif}
+button,header a{font:600 14px var(--head);padding:9px 15px;border:1px solid var(--navy);border-radius:7px;background:var(--navy);color:#fff;cursor:pointer;text-decoration:none}
+button:hover{filter:brightness(1.08)}
+button.alt,header a{background:#fff;color:var(--ink);border-color:var(--line)}button.stop{background:var(--bad);border-color:var(--bad)}
+header button,header a{padding:7px 12px;font-size:13.5px}
+form>button:not(.alt){width:100%;margin-top:6px}dialog form>button{width:auto!important}
+.empty{border:1px dashed var(--line);background:#f8fafc;border-radius:8px;padding:22px;text-align:center;color:var(--soft);margin:0}
+.warn{background:var(--goldbg);border:1px solid #f0d98a;color:#6b4b00;border-radius:7px;padding:9px 12px;margin:12px 0 6px;font-size:13.5px}
+:focus-visible{outline:3px solid #58a6e8;outline-offset:2px}
+label{display:block;margin:10px 0;font-weight:500;font-size:14px}label:has(:disabled){color:#7c8798}
+input:not([type=checkbox]),select{font:15px "Inter","Segoe UI",system-ui,-apple-system,sans-serif;display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid #b9c4d2;border-radius:7px;background:#fff;color:var(--ink)}
+input[type=checkbox]{accent-color:var(--navy);width:16px;height:16px;vertical-align:-3px}
+#msg{position:fixed;bottom:58px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:8px;max-width:90vw;z-index:5}
+#msg:empty{display:none}
+pre{background:#f4f7fa;border:1px solid var(--line);border-radius:6px;padding:10px;margin:6px 0 0;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre.dark{background:#1a2336;color:#5fe3a6;min-height:120px;border:0;border-radius:8px}pre.dark .DENY{color:#ff9db0}
+#log{flex:0 0 330px;max-height:calc(100vh - 160px);overflow:auto;position:sticky;top:12px;border-radius:12px;padding:16px;font-size:13.5px}#log.wide{flex-basis:58%}#log h2{text-transform:none;font-size:17px}#log button{padding:5px 10px;font-size:12.5px;margin-bottom:10px}
+.entry{border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}.entry .line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-bottom:4px}.entry .pill{font-size:10px;padding:2px 7px;border-radius:5px}
+summary{cursor:pointer;color:var(--navy);font:600 13px var(--head)}
+#claims{position:fixed;left:0;right:0;bottom:0;z-index:4;border-width:1.5px 0 0!important;padding:9px 24px;max-height:55vh;overflow:auto}#claims summary{color:#0a6c96}
+dialog{border:0;border-radius:14px;padding:26px;max-width:430px;color:var(--ink);box-shadow:0 20px 60px #0f1b3a66}dialog::backdrop{background:#17233cb8}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:0 16px}.cards>section{min-width:0}
+@media(max-width:1100px){#shell{flex-wrap:wrap}#log,#log.wide{flex:1 1 100%;position:static;max-height:none}}
+@media(max-width:720px){header,.note{padding-left:14px;padding-right:14px}#shell{flex-direction:column;padding:12px}#side,#main,#log,#log.wide{flex:none;width:100%}.people{display:none}.persona{margin:0}#who{justify-content:flex-start}}
+</style>
+</head>
+<body>
+<header><span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M5 13a7 7 0 0 0 14 0M8 10h8"/><circle cx="12" cy="4.5" r="2.5"/></svg><span>harbour<i>bank</i></span></span><span class="tag">Test portal</span><div id="who"></div></header>
+<div class="note">Test site. The people and the money are not real. Do not enter real details.</div>
+<div id="shell"><aside id="side" hidden></aside><main id="main"></main><aside id="log" class="demo" hidden></aside></div>
+<div id="claims" class="demo" hidden></div>
+<dialog id="ask" aria-labelledby="askTitle"></dialog>
+<div id="msg" role="status"></div>
+<script>
+let me = {}, tab = "", timer, dirty = false, last = "", help = true, logOpen = innerWidth > 1100, cleared = 0;
+const openRows = new Set();
+const $ = id => document.getElementById(id);
+// Text always goes in as text, never as HTML.
+function el(tag, props, ...kids) {
+  const e = Object.assign(document.createElement(tag), props || {});
+  e.append(...kids.filter(k => k != null));
+  return e;
+}
+const eur = n => n.toLocaleString("en-IE", {style: "currency", currency: "EUR"});
+const day = t => new Date(t * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short"});
+const clock = t => new Date(t * 1000).toLocaleTimeString("en-GB");
+const btn = (text, fn, alt) => el("button", {type: "button", textContent: text, onclick: fn, className: alt ? "alt" : ""});
+const draws = {Overview: "M4 13a8 8 0 1 1 16 0M12 13l4-4M4 18h16", Transfers: "M4 8h15l-4-4M20 16H5l4 4", "Advisor access": "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2 20a7 7 0 0 1 14 0M18 8v6M15 11h6",
+  "Security and apps": "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z", Policy: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2"};
+function icon(name, color) {
+  const v = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  v.setAttribute("viewBox", "0 0 24 24"); v.setAttribute("aria-hidden", "true"); p.setAttribute("d", draws[name]); if (color) v.setAttribute("stroke", color);
+  v.append(p); return v;
+}
+const kind = r => r === "advisor" ? "advisor" : r === "policy manager" ? "policy" : "";
+const face = p => el("span", {className: "face " + kind(p.role), textContent: p.name.split(" ").map(x => x[0]).join("")});
+const pill = (t, c) => el("span", {className: "pill " + (c || ""), textContent: t});
+const tone = x => ({ALLOW: "ok", SAVED: "ok", DENY: "bad", REFUSED: "bad"}[x] || "");
+const empty = t => el("p", {className: "empty", textContent: t});
+const stopBtn = (t, fn) => el("button", {type: "button", className: "stop", textContent: t, onclick: fn});
+const titles = {Overview: ["Account overview", "See the account and the rules that protect it."], Transfers: ["Transfers", "Send money. The policy checks each payment."],
+  "Advisor access": ["Advisor access", "Let an advisor read the account. A safety wait comes first."], "Security and apps": ["Security and apps", "Manage this device, connected apps and the AI agent."],
+  Policy: ["Live policy", "Change the rules while the bank runs."]};
+const rule = (name, color, t, sub) => el("div", {className: "rule"}, icon(name, color), el("div", {}, t, el("small", {textContent: sub})));
+const row = (title, sub, ...rest) => el("div", {className: "row"}, el("div", {}, title, el("small", {textContent: sub})), ...rest);
+const card = (title, ...kids) => el("section", {}, el("h2", {textContent: title}), ...kids);
+const demoCard = (...a) => { const c = card(...a); c.classList.add("demo"); return c; };
+const tip = t => help ? el("div", {className: "tip demo"}, el("b", {textContent: "Presenter tip: "}), t) : null;
+const json = x => el("pre", {textContent: JSON.stringify(x, null, 2)});
+function say(t) { $("msg").textContent = t; clearTimeout(timer); timer = setTimeout(() => $("msg").textContent = "", 6000); }
+
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  return r.json();
+}
+async function run(name, body) {
+  let ok = false;
+  try { const j = await post("/api/do/" + name, body); ok = !j.error; say(j.error ? "Not allowed: " + j.error : j.result + ": " + j.message); }
+  catch { say("The bank did not answer"); }
+  if (ok) dirty = false;
+  await refresh(ok);
+  return ok;
+}
+async function go(name) { tab = name; dirty = false; await post("/api/do/open", {page: name}); await refresh(true); }
+async function refresh(force) {
+  me = await (await fetch("/api/me")).json();
+  if (me.user && !me.pages.includes(tab)) return go(me.pages[0]);
+  // Redraw the page only when something changed, and never while someone fills in a form.
+  const {log, stream, ...rest} = me, now = JSON.stringify(rest);
+  if (force || (now !== last && !dirty)) { last = now; draw(); }
+  drawLog(); drawStream();
+}
+
+const pages = {
+  Overview() {
+    const h = me.history, p = me.policy;
+    return [
+      tip(me.user.role === "advisor" ? "During the safety wait this page stays closed. After the wait, only the shared parts open."
+        : "This page asks the policy each time. Open the decision log to see each answer."),
+      el("div", {className: "cards"},
+        card("Everyday account",
+          el("div", {className: "acct", textContent: "Account HB-20417"}),
+          el("div", {className: "big", textContent: me.balance == null ? "Hidden" : eur(me.balance)}),
+          me.balance == null ? el("div", {className: "warn", textContent: me.balanceWhy}) : el("div", {className: "pair"},
+            el("div", {}, el("small", {textContent: "Owners"}), el("b", {textContent: "Maya and Daniel Lin"})), el("div", {}, el("small", {textContent: "Status"}), el("b", {textContent: "Open"})))),
+        help ? demoCard("Active rules",
+          rule("Advisor access", "#c01f45", "Two people", "Above " + eur(p.limit) + (p.new_payee_needs_two ? ", or to a new payee" : "") + ", the other owner must approve."),
+          rule("clock", "#0a78b5", "Safety wait", "A new advisor waits " + p.cooldown + " seconds. In a real bank this could be 24 hours."),
+          rule("Security and apps", "#08795a", "Extra check", "A new device needs one more check.")) : null),
+      card("Payments", ...(h ? h.map(x => row(x.text, day(x.at) + ". " + x.how, eur(x.amount))) : [empty(me.historyWhy)]))];
+  },
+  Transfers() {
+    const amount = el("input", {type: "number", min: "0.01", step: "0.01", required: true});
+    const other = el("input", {maxLength: 60});
+    const none = !me.payees.length;
+    const newBox = el("label", {hidden: !none}, "New payee name", other);
+    other.required = none;
+    const payee = el("select", {onchange() { newBox.hidden = payee.value !== ""; other.required = !newBox.hidden; }},
+      ...me.payees.map(p => el("option", {value: p, textContent: p + " (known payee)"})), el("option", {value: "", textContent: "New payee"}));
+    const form = el("form", {onsubmit(e) { e.preventDefault(); run("transfer", {amount: Number(amount.value), payee: payee.value || other.value}); }},
+      el("label", {}, "Amount in EUR", amount), el("label", {}, "Pay to", payee), newBox, el("button", {textContent: "Send"}));
+    const list = (me.pending || []).map(p => {
+      const agent = p.kind === "agent", action = agent ? "approve-agent" : "cosign";
+      const can = agent ? me.user.role === "owner" : p.by_id !== me.user.id;
+      return row(eur(p.amount) + " to " + p.payee, "Asked by " + p.by + ". " + p.why, ...(can
+        ? [btn("Approve", () => run(action, {id: p.id, ok: true})), btn("Refuse", () => run(action, {id: p.id, ok: false}), 1)]
+        : [pill("Waiting for " + (agent || p.by_id === "daniel" ? "Maya" : "Daniel"))]));
+    });
+    return [tip(me.user.role === "advisor" ? "Try to send money. The bank says no, because advisors can only read."
+        : "Send 200 to City Power: it is paid at once. Then send 8,500 to a new payee: it waits. Sign in as the other owner to approve."),
+      el("div", {className: "cards"}, card("Send money", form),
+      me.pending ? card("Waiting for approval", ...(list.length ? list : [empty("Nothing is waiting.")])) : null)];
+  },
+  "Advisor access"() {
+    if (!me.advisors) return [card("Advisor access", empty(me.balanceWhy))];
+    const free = me.advisors.filter(a => !a.state), given = me.advisors.filter(a => a.state);
+    const who = el("select", {required: true}, el("option", {value: "", textContent: "Choose an advisor"}),
+      ...free.map(a => el("option", {value: a.id, textContent: a.name})));
+    const box = [["balance", "See the balance"], ["statements", "See the payments"]].map(([v, t]) => [el("input", {type: "checkbox", value: v, checked: true}), t]);
+    return [tip("Give Omar access, then sign in as Omar. He is blocked until the safety wait ends. Maya can stop it at any time."),
+      el("div", {className: "cards"},
+        card("Give access", el("form", {onsubmit(e) { e.preventDefault(); run("delegate", {advisor: who.value, scopes: box.filter(b => b[0].checked).map(b => b[0].value)}); }},
+          el("label", {}, "Advisor", who), ...box.map(([b, t]) => el("label", {}, b, " " + t)),
+          el("label", {}, el("input", {type: "checkbox", disabled: true}), " Send money (owners only)"),
+          el("div", {className: "warn", textContent: "Access starts after a safety wait of " + me.policy.cooldown + " seconds."}),
+          el("button", {textContent: "Give access"}))),
+        card("Advisors with access", ...(given.length ? given.map(a => row(a.name,
+          (a.state === "active" ? "Active" : "Starts in " + a.wait + " s") + ". Can see: " + a.scopes.join(", "),
+          pill(a.state, a.state === "active" ? "ok" : ""), stopBtn("Stop access", () => run("undelegate", {advisor: a.id})))) : [empty("No advisor has access.")])))];
+  },
+  "Security and apps"() {
+    const boss = me.user.role === "owner";
+    const one = (id, name, sub, tryText, ...more) => row(name, sub, pill(me[id] ? "Connected" : "Stopped", me[id] ? "ok" : "bad"),
+      ...(boss ? [btn(tryText, () => run("try-" + id), 1), ...more, (me[id] ? stopBtn : btn)(me[id] ? "Stop access" : "Give access", () => run(id, {on: !me[id]}))] : []));
+    return [tip("Turn on the new device, then open Overview to see the extra check. Stop BudgetBee and watch its next request fail."),
+      card("This session",
+        row("Device", "Trust of this device", pill(me.risky ? "New device" : "Known device", me.risky ? "bad" : "ok"), btn(me.risky ? "Use a known device" : "Pretend this is a new device", () => run("device", {risky: !me.risky}), 1)),
+        row("Sign-in strength", "How this person signed in", pill(me.mfa ? "Extra check (mfa)" : "Password only (pwd)", me.mfa ? "ok" : ""))),
+      card("Connected apps and agents",
+        one("app", "BudgetBee", "Budget app. Can only read payments.", "Sync now", boss ? btn("Open BudgetBee", () => window.open("/budget", "_blank", "noopener"), 1) : null),
+        one("agent", "AI agent", "Can read, and can ask to pay. Maya approves each payment.", "Test: ask to pay"),
+        boss ? null : el("small", {textContent: "Only Maya can change this."})),
+      card("Live requests from BudgetBee", el("small", {textContent: "It asks every 8 seconds. The policy checks each request."}), el("pre", {className: "dark", id: "stream"}))];
+  },
+  Policy() {
+    const p = me.policy;
+    const limit = el("input", {type: "number", min: 0, max: 1000000, step: 1, required: true, value: p.limit});
+    const wait = el("input", {type: "number", min: 0, max: 86400, step: 1, required: true, value: p.cooldown});
+    const two = el("input", {type: "checkbox", checked: p.new_payee_needs_two});
+    return [tip("Change the limit to 3,000. Then sign in as Maya and send 4,000 to City Power. It now waits. No code was changed."),
+      card("Live rules, version " + p.version, el("form", {onsubmit(e) { e.preventDefault();
+          run("policy", {limit: Number(limit.value), cooldown: Number(wait.value), new_payee_needs_two: two.checked}); }},
+        el("label", {}, "Two owners must approve above (EUR)", limit),
+        el("label", {}, "Safety wait for advisors (seconds)", wait),
+        el("label", {}, two, " A new payee always needs two owners"),
+        el("button", {textContent: "Make live"}))),
+      card("Separate duties", el("p", {textContent: "The policy manager can change rules and read the log, but cannot see money or send it."}))];
+  }
+};
+function drawStream() {
+  if (!$("stream") || !me.stream) return;
+  $("stream").replaceChildren(...me.stream.slice(-8).map(x => el("div", {className: x.ok ? "" : "DENY",
+    textContent: clock(x.at) + "  GET payments  " + (x.ok ? "200 ALLOW" : "403 DENY") + "  " + x.why})));
+}
+function drawLog() {
+  const box = $("log");
+  box.hidden = !me.user || !logOpen || !help;
+  if (box.hidden) return;
+  const list = me.log || [];
+  if (list.length && list[0].n < cleared) cleared = 0;      // the test data was reset
+  const key = me.user.id + cleared + ":" + (list[0] ? list[0].n + "/" + list[0].at : "");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const top = box.scrollTop;
+  box.replaceChildren(el("h2", {textContent: "Decision log"}),
+    btn("Wider or smaller", () => box.classList.toggle("wide"), 1), " ", btn("Clear view", () => { cleared = list[0] ? list[0].n : 0; drawLog(); }, 1),
+    ...list.filter(x => x.n > cleared).map(x => el("div", {className: "entry"},
+      el("div", {className: "line"}, "#" + x.n + "  " + clock(x.at), pill(x.kind, "violet"), pill(x.result.replaceAll("_", " "), tone(x.result))),
+      el("b", {textContent: x.who + ": " + x.action}), el("div", {textContent: x.why}), x.policy ? el("small", {textContent: "Rule: " + x.policy}) : null,
+      x.request ? el("details", {open: openRows.has(x.n), ontoggle() { this.open ? openRows.add(x.n) : openRows.delete(x.n); }},
+        el("summary", {textContent: "Request and answer"}), json(x.request), x.response ? json(x.response) : null) : null)));
+  if (!list.some(x => x.n > cleared)) box.append(empty(me.stepup ? "Hidden until the extra check is done." : "Nothing to show."));
+  box.scrollTop = top;
+}
+function drawAsk() {
+  const d = $("ask"), need = me.user && me.stepup && tab !== "Security and apps";
+  if (!need) { if (d.open) d.close(); return; }
+  if (d.open) return;
+  const code = el("input", {inputMode: "numeric", autocomplete: "off", required: true});
+  d.replaceChildren(el("h2", {id: "askTitle", textContent: "One more check"}),
+    el("p", {textContent: "You use a new device. Confirm that it is you."}),
+    el("p", {}, pill("Needs step up"), " Rule: New device"),
+    el("small", {textContent: "Demo code: " + me.code}),
+    el("form", {async onsubmit(e) { e.preventDefault(); if (await run("stepup", {code: code.value})) go(tab); }},
+      el("label", {}, "Code", code), el("button", {textContent: "Confirm"}), " ", btn("Not now", () => go("Security and apps"), 1)));
+  d.oncancel = e => { e.preventDefault(); go("Security and apps"); };
+  d.showModal();
+}
+function draw() {
+  $("who").replaceChildren(); $("side").hidden = !me.user;
+  drawAsk();
+  if (!me.user) {
+    $("log").hidden = $("claims").hidden = true;
+    return $("main").replaceChildren(el("h1", {textContent: "Welcome to Harbour Bank"}), el("p", {className: "sub", textContent: "Choose a test person to sign in."}), card("Test people", ...me.people.map(p => row(el("span", {className: "who"}, face(p), " " + p.name), p.role,
+      btn("Sign in", async () => { await post("/api/login", {user: p.id}); tab = ""; cleared = 0; refresh(true); })))));
+  }
+  $("who").append(el("div", {className: "persona"}, face(me.user), el("b", {textContent: me.user.name}), pill(me.user.role, {advisor: "violet", policy: "ok"}[kind(me.user.role)])));
+  const add = x => $("who").append(x);
+  add(btn(help ? "Hide demo help" : "Show demo help", () => { help = !help; draw(); drawLog(); }, 1));
+  if (help) {
+    add(el("a", {href: "/guide", target: "_blank", rel: "noopener", textContent: "Guide"}));
+    add(btn(logOpen ? "Hide log" : "Show log", () => { logOpen = !logOpen; draw(); drawLog(); }, 1));
+    if (me.user.role === "policy manager" || me.advisors && me.user.role === "owner")
+      add(btn("Reset demo", () => confirm("Reset all test data for everyone?") && run("reset"), 1));
+  }
+  add(btn("Sign out", async () => { await post("/api/logout"); refresh(true); }, 1));
+  $("side").replaceChildren(el("nav", {}, ...me.pages.map(n => el("button", {type: "button", className: n === tab ? "on" : "", onclick: () => go(n)}, icon(n), n))),
+    ...(help ? [el("div", {className: "people demo"}, el("h3", {textContent: "Test people"}), el("small", {textContent: "To change person, sign out first."}),
+      ...[["Account owners", ""], ["Advisors", "advisor"], ["Bank staff", "policy"]].flatMap(([t, k]) => [el("h4", {textContent: t}), el("ul", {},
+        ...me.people.filter(p => kind(p.role) === k).map(p => el("li", {className: k + (p.id === me.user.id ? " me" : "")}, face(p), el("div", {}, el("b", {textContent: p.name}), el("small", {textContent: p.role})))))]))] : []));
+  $("main").replaceChildren(el("h1", {textContent: titles[tab][0]}), el("p", {className: "sub", textContent: titles[tab][1]}), ...pages[tab]().filter(Boolean));
+  $("claims").hidden = !help;
+  $("claims").replaceChildren(el("details", {open: openRows.has("claims"), ontoggle() { this.open ? openRows.add("claims") : openRows.delete("claims"); }},
+    el("summary", {textContent: "Sign-in claims (example)"}), el("small", {textContent: "What a sign-in token could say. This bank does not use a real sign-in service yet."}), json(me.claims)));
+}
+$("main").addEventListener("input", () => { dirty = true; });
+refresh(true);
+setInterval(() => { if (me.user) refresh().catch(() => {}); }, 4000);
+</script>
+</body>
+</html>

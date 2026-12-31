@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Harbour Bank presenter guide</title>
+<style>*{box-sizing:border-box}:focus-visible{outline:3px solid #58a6e8;outline-offset:2px}html{scroll-padding-top:16px}
+body{margin:0;font:15.5px/1.6 "Inter","Segoe UI",system-ui,-apple-system,sans-serif;background:#f0f4f7;color:#17233c}header{background:#fff;border-bottom:1px solid #dfe5ec;padding:14px 28px;display:flex;align-items:center;gap:12px;font:700 20px "Outfit","Avenir Next","Century Gothic","Segoe UI",system-ui,sans-serif;color:#1f3780}header a{margin-left:auto;font-size:14px;border:1px solid #dfe5ec;border-radius:7px;padding:7px 13px;color:#17233c;text-decoration:none}
+.wrap{display:flex;gap:20px;align-items:flex-start;padding:20px 28px}nav{flex:0 0 215px;position:sticky;top:16px;display:grid;gap:4px;background:#fff;border:1px solid #dfe5ec;border-radius:12px;padding:14px}nav a{padding:8px 11px;border-radius:7px;color:#40506a;text-decoration:none;font:500 14.5px "Outfit","Avenir Next","Century Gothic","Segoe UI",system-ui,sans-serif}nav a:hover{background:#fff8dc;color:#8a5a00}
+main{flex:1;min-width:0;max-width:900px;background:#fff;border:1px solid #dfe5ec;border-radius:12px;padding:26px 30px 44px;box-shadow:0 2px 12px #1f378012}h1,h2{font-family:"Outfit","Avenir Next","Century Gothic","Segoe UI",system-ui,sans-serif;line-height:1.25;margin-top:0}h1{font-size:28px}h2{font-size:20px;color:#1f3780;margin-top:32px;padding-top:22px;border-top:1px solid #dfe5ec}
+li{margin:5px 0}.say{background:#fff8dc;border:1px solid #f0d98a;border-radius:8px;padding:10px 15px;margin:14px 0;color:#6b4b00}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px 8px;border-top:1px solid #dfe5ec;vertical-align:top}
+@media(max-width:760px){.wrap{flex-direction:column;padding:12px}nav{position:static;flex:none;width:100%}main{padding:18px;width:100%}}</style></head><body><header>Presenter guide<a href="/">Back to the bank</a></header><div class="wrap"><nav><a href="#s1">1. Two people</a> <a href="#s2">2. Advisor</a> <a href="#s3">3. New device</a> <a href="#s4">4. Budget app</a> <a href="#s5">5. AI agent</a> <a href="#s6">6. Live rule change</a></nav><main>
+<h1>One account, one set of rules</h1>
+<p>A few people share one account. Each click asks the rules first. Fake people and fake money only.</p>
+<h2>Before you start</h2>
+<ol><li>Sign in as Maya Lin and click <b>Reset demo</b>.</li><li>Check that BudgetBee and the AI agent have access.</li><li>Click <b>Show log</b> to keep the decision log open.</li></ol>
+<table><tr><th>Person</th><th>Can do</th></tr>
+<tr><td>Maya Lin, owner</td><td>Pay, approve, give access to advisors, apps and agents</td></tr>
+<tr><td>Daniel Lin, co-owner</td><td>See the account, pay, and approve large payments from Maya</td></tr>
+<tr><td>Iris Vale, owner of another account</td><td>Nothing on this account</td></tr>
+<tr><td>Omar Reyes, Nina Park, Tomas Berg, advisors</td><td>Read only what Maya shares, after a wait</td></tr>
+<tr><td>Grace Holt, policy manager</td><td>Change the rules and read the log. Cannot see money</td></tr></table>
+<h2 id="s1">1. Two people for large payments</h2>
+<ol><li>As Maya, send 200 to City Power. It is paid at once.</li><li>Send 8,500 to a new payee, for example Harbour Design. It waits.</li><li>Sign out. Sign in as Daniel, open Transfers and click <b>Approve</b>.</li><li>The log shows the second check with both signatures.</li></ol>
+<p class="say">The role is the same for 200 and for 8,500. The amount and the payee change the answer.</p>
+<h2 id="s2">2. Advisor access with a safety wait</h2>
+<ol><li>As Maya, open Advisor access and give Omar access.</li><li>Sign in as Omar. He cannot see the account yet.</li><li>Wait 2 minutes. The page opens by itself.</li><li>As Omar, try to send money. The bank says no.</li><li>As Maya, click <b>Stop access</b>. Omar is blocked at once.</li></ol>
+<p class="say">The wait gives Maya time to stop a mistake or a scam.</p>
+<h2 id="s3">3. New device</h2>
+<ol><li>As Daniel, open Security and apps. Click <b>Pretend this is a new device</b>.</li><li>Open Overview. The extra check appears.</li><li>Enter the demo code. The page opens and the sign-in strength changes to mfa.</li></ol>
+<p class="say">The person did not change. The risk did, so the answer did too.</p>
+<h2 id="s4">4. Budget app</h2>
+<ol><li>As Maya, open Security and apps. BudgetBee asks for payments every 8 seconds.</li><li>Click <b>Open BudgetBee</b> to see the app itself.</li><li>Click <b>Stop access</b>. The next request fails, and the app loses its data.</li></ol>
+<p class="say">Consent is checked on every request, not only on the first day.</p>
+<h2 id="s5">5. AI agent</h2>
+<ol><li>As Maya, open Security and apps. Click <b>Test: ask to pay</b>, or ask a connected AI agent to pay.</li><li>Open Transfers. The request waits. No money moved.</li><li>Click <b>Approve</b>. The payment names the agent and Maya.</li></ol>
+<p class="say">The agent can ask. Only the owner can say yes.</p>
+<h2 id="s6">6. Live rule change</h2>
+<ol><li>Sign in as Grace. Change the limit to 3,000 and click <b>Make live</b>.</li><li>Sign in as Maya. Send 4,000 to City Power. It waits now.</li></ol>
+<p class="say">Rules change in seconds, without a new version of the app.</p>
+</main></div></body></html>

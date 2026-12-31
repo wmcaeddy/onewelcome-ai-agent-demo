@@ -1,0 +1,23 @@
+services:
+  bank:
+    build: .
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      ISSUER: ${ISSUER}
+      JWKS_URI: ${JWKS}
+      AUDIENCE: https://${HOST}/mcp
+      BANK_URL: http://harbour:8080
+      AGENT_KEY: ${AGENT_KEY:?}
+    networks: [default, link]
+  gateway:
+    image: cr.agentgateway.dev/agentgateway:v1.8.1
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on: [bank]
+    environment: {SESSION_KEY: "${SESSION_KEY}"}
+    command: ["-f", "/config.yaml"]
+    volumes: ["./${CONF}:/config.yaml:ro"]
+    ports: ["127.0.0.1:${PORT}:3000"]
+networks:
+  link: {name: "${BANK_NET:-bank-link}", external: true}

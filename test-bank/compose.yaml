@@ -1,0 +1,21 @@
+services:
+  web:
+    image: python:3.12-slim
+    restart: unless-stopped
+    mem_limit: 128m
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: {STATE_FILE: /data/state.json, PYTHONDONTWRITEBYTECODE: "1", AGENT_KEY: "${AGENT_KEY:?}"}
+    command: ["python", "/app/app.py"]
+    volumes: ["./app.py:/app/app.py:ro", "./index.html:/app/index.html:ro",
+              "./budget.html:/app/budget.html:ro", "./guide.html:/app/guide.html:ro"]
+    tmpfs: ["/data:uid=65534,gid=65534,mode=700,size=4m"]
+    # Only this server can reach it. A public address needs a tunnel route.
+    ports: ["127.0.0.1:3100:8080"]
+    networks:
+      default: {}
+      link: {aliases: [harbour]}
+networks:
+  link: {name: bank-link, external: true}   # the gateway's bank tool uses this

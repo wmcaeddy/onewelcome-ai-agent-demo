@@ -1,0 +1,35 @@
+config:
+  adminAddr: "off"
+mcp:
+  port: 3000
+  policies:
+    mcpAuthentication:
+      mode: strict
+      issuer: @ISSUER@
+      audiences: ["https://@HOST@/mcp"]
+      jwks:
+        url: @JWKS@
+      resourceMetadata:
+        resource: https://@HOST@/mcp
+        scopesSupported: ["bank:read", "bank:pay"]
+        bearerMethodsSupported: ["header"]
+    mcpAuthorization:
+      rules:
+      - 'mcp.tool.name in ["get_balance", "list_transactions", "payment_status"] && jwt.scope.contains("bank:read")'
+      - 'mcp.tool.name == "transfer_funds" && jwt.scope.contains("bank:pay")'
+    mcpGuardrails:
+      processors:
+      - kind: expression
+        condition: >-
+          mcp.params.name == "transfer_funds" &&
+          (mcp.params.arguments.amount <= 0 || mcp.params.arguments.amount > 500)
+        reject: "Transfers must be between 0 and 500"
+        methods:
+          tools/call: request
+  targets:
+  - name: bank
+    policies:
+      backendAuth:
+        passthrough: {}
+    mcp:
+      host: http://bank:8000/mcp

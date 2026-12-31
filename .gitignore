@@ -1,0 +1,6 @@
+.env
+.key
+gateway/gateway.yaml
+gateway/test/gateway.yaml
+__pycache__/
+.DS_Store
